@@ -47,11 +47,11 @@ PanelWindow {
         }
     }
 
-    // Bottom edge hover trigger strip (4px height along screen bottom)
+    // Bottom edge hover trigger strip
     Item {
         id: triggerStrip
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 6
+        height: 8
 
         HoverHandler {
             id: triggerHover

@@ -25,9 +25,17 @@ PanelWindow {
     // значения — общие для всех домов (по экранам, где дом есть и виден): иначе Binding'и соседних домов перетирали бы друг
     // друга. Не в делегате: уничтоженный Binding значение не возвращает — убрал виджет, а cava работала бы вечно.
     // ponytail: cava — если стоит в списке, даже не влезшей в 3 × 3
+    // Reactive binding for home widgets on this screen: tracks Theme.state changes immediately
+    readonly property var activeWidgets: {
+        Theme.state.widgets;
+        Theme.state.screens;
+        const w = Theme.scr(root.screen?.name, "widgets");
+        return Array.isArray(w) ? w : [];
+    }
+
     readonly property var homes: Quickshell.screens.filter(s => Theme.scr(s.name, "home") && idle(s))
     Binding { target: SysStats; property: "detailed"; value: root.homes.length > 0 || Sys.deckOpen }
-    Binding { target: Cava; property: "active"; value: root.homes.some(s => Theme.scr(s.name, "widgets").includes("cava")) }
+    Binding { target: Cava; property: "active"; value: root.homes.some(s => (Theme.scr(s.name, "widgets") || []).includes("cava")) }
 
     SystemClock { id: clock; precision: SystemClock.Minutes }
     readonly property var en: Qt.locale("en_US")
@@ -54,6 +62,8 @@ PanelWindow {
     Stage {
         id: stage
         x: Theme.state.barAt === "top" || !Theme.scr(root.screen?.name, "bar") ? -39 * Theme.s : 0
+        opacity: (Sys.widgetsOpen || Sys.deckOpen) ? 0.0 : 1.0
+        Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
 
         // Left Section: Clock, Date, Greeting, Status Indicators (Vertically Centered, No Overlaps)
         Column {
@@ -113,9 +123,7 @@ PanelWindow {
             model: {
                 const out = [];
                 let r = 0, c = 0;
-                const userWidgets = Theme.scr(root.screen?.name, "widgets");
-                const widgetList = Array.isArray(userWidgets) ? userWidgets : ["weather", "calendar", "cpu", "player", "buds", "system"];
-                for (const id of widgetList) {
+                for (const id of root.activeWidgets) {
                     const w = Theme.kinds[id];
                     if (!w) continue;
                     if (c + w > 3) { r++; c = 0; }

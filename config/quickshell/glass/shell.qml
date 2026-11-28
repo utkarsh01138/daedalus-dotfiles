@@ -26,6 +26,10 @@ import "anemoi"
 import "corner"
 import "quicknote"
 import "mission"
+import "dock"
+import "widgets"
+import "quicklook"
+import "cursor"
 
 // Profile 4: glass — Liquid Frosted Acrylic (The Creative Studio).
 // Brings high-end macOS and visionOS material depth to bare-metal Wayland.
@@ -38,7 +42,6 @@ ShellRoot {
     Quick { id: quick; onPowerRequested: power.open(); onSettingsRequested: prefs.open() }
     Power { id: power }
     Prefs { id: prefs; onWallRequested: walls.open() }
-    Glyph {}
     Buds {}
     Cal { id: cal }
     Clip { id: clip }
@@ -47,6 +50,9 @@ ShellRoot {
     DynamicIsland { id: island }
     QuickNote { id: quickNote }
     MissionControl { id: missionControl }
+    WidgetDrawer { id: widgetDrawer; onWallRequested: walls.open(); onPrefsRequested: prefs.open() }
+    QuickLook { id: quickLook }
+    ShakeCursor { id: shakeCursor }
     Shot { id: shot }
     Vpn { id: vpn }
     Walls { id: walls }
@@ -76,12 +82,19 @@ ShellRoot {
                 onMarkClicked: launcher.toggle()
                 onTrayClicked: quick.toggle()
                 onPowerClicked: prefs.open()
-                onClockClicked: cal.toggle()
+                onClockClicked: widgetDrawer.toggle()
                 onDeckClicked: deck.toggle()
                 onClipClicked: clip.toggle()
                 onCharmsClicked: charms.toggle()
                 onBindsClicked: binds.toggle()
                 onWallsClicked: walls.toggle()
+            }
+
+            Dock {
+                screen: s.modelData
+                onLauncherRequested: launcher.toggle()
+                onQuickRequested: quick.toggle()
+                onSettingsRequested: prefs.open()
             }
         }
     }
@@ -178,6 +191,10 @@ ShellRoot {
     Shortcut { name: "missionControl"; description: "Mission Control overview"; onPressed: missionControl.toggle() }
     Shortcut { name: "quickNote"; description: "Quick Note"; onPressed: quickNote.toggle() }
     Shortcut { name: "note"; description: "Quick Note"; onPressed: quickNote.toggle() }
+    Shortcut { name: "widgets"; description: "Notification & Widget Center"; onPressed: widgetDrawer.toggle() }
+    Shortcut { name: "widgetDrawer"; description: "Notification & Widget Center"; onPressed: widgetDrawer.toggle() }
+    Shortcut { name: "notifications"; description: "Notification & Widget Center"; onPressed: widgetDrawer.toggle() }
+    Shortcut { name: "quicklook"; description: "Quick Look file preview"; onPressed: quickLook.toggle() }
 
     function handleAction(act) {
         if (!act || act === "none") return;
@@ -186,6 +203,8 @@ ShellRoot {
         else if (act === "quick") quick.toggle();
         else if (act === "launcher") launcher.toggle();
         else if (act === "deck") deck.toggle();
+        else if (act === "widgets" || act === "notifications") widgetDrawer.toggle();
+        else if (act === "quicklook") quickLook.toggle();
         else if (act === "lock") Quickshell.execDetached(["rice", "lock"]);
         else if (act === "shot") shot.open();
     }

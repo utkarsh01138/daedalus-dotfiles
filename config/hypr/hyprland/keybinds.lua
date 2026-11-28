@@ -56,7 +56,7 @@ hl.bind(vars.kbTerminal, hl.dsp.exec_cmd(vars.terminal))             -- SUPER + 
 hl.bind(vars.kbFileExplorer, hl.dsp.exec_cmd(vars.fileExplorer))     -- SUPER + E -> thunar (new rice file manager)
 hl.bind(vars.kbBrowser, hl.dsp.exec_cmd(vars.browser))               -- SUPER + B -> chromium
 hl.bind(vars.kbEditor, hl.dsp.exec_cmd(vars.apps.editor or "code"))  -- SUPER + C -> code
-hl.bind("SUPER + N", hl.dsp.exec_cmd(vars.notion))                   -- SUPER + N -> Notion
+hl.bind("SUPER + N", hl.dsp.global("shell:widgets"))                  -- SUPER + N -> Right-edge Notification & Widget Center
 hl.bind("SUPER + M", hl.dsp.exec_cmd(vars.musicPlayer))              -- SUPER + M -> musicPlayer
 
 -- Layout / Window actions

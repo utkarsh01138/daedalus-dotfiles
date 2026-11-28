@@ -44,13 +44,43 @@ PanelWindow {
     property real t: open ? 1 : 0
     Behavior on t { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
 
+    function findWaylandToplevel(modelData) {
+        if (!modelData) return null;
+        const cls = (modelData.lastIpcObject?.class ?? "").toLowerCase();
+        const title = (modelData.title ?? "").toLowerCase();
+        const tls = ToplevelManager.toplevels.values;
+        let match = tls.find(w => {
+            const wApp = (w.appId ?? "").toLowerCase();
+            const wTitle = (w.title ?? "").toLowerCase();
+            const appMatches = wApp === cls || (wApp && cls.includes(wApp)) || (cls && wApp.includes(cls));
+            const titleMatches = wTitle === title || (wTitle && title.includes(wTitle)) || (title && wTitle.includes(title));
+            return appMatches && titleMatches;
+        });
+        if (match) return match;
+        if (title) {
+            match = tls.find(w => {
+                const wTitle = (w.title ?? "").toLowerCase();
+                return wTitle === title || (wTitle && title.includes(wTitle)) || (title && wTitle.includes(title));
+            });
+            if (match) return match;
+        }
+        if (cls) {
+            match = tls.find(w => {
+                const wApp = (w.appId ?? "").toLowerCase();
+                return wApp === cls || (wApp && cls.includes(wApp));
+            });
+            if (match) return match;
+        }
+        return null;
+    }
+
     function getAppIcon(cls) {
         return Quickshell.iconPath((cls || "application-x-executable").toLowerCase(), "application-x-executable");
     }
 
-    // Active workspaces sorted by id
+    // Active workspaces sorted by id (positive IDs only)
     readonly property var activeWorkspaces: {
-        const ws = Hyprland.workspaces.values.slice();
+        const ws = Hyprland.workspaces.values.filter(w => w.id > 0);
         return ws.sort((a, b) => a.id - b.id);
     }
 
@@ -75,11 +105,11 @@ PanelWindow {
         });
     }
 
-    // Dark frosted acrylic scrim backdrop
+    // Frosted acrylic scrim backdrop (desktop and windows softly blurred beneath)
     Rectangle {
         id: scrim
         anchors.fill: parent
-        color: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.75 * root.t)
+        color: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.28 * root.t)
         opacity: root.t
 
         MouseArea {
@@ -168,14 +198,39 @@ PanelWindow {
                 rightMargin: 40
             }
 
-            ScrollView {
+            // Dynamic column count and justified card sizing
+            readonly property int gridCols: {
+                const count = root.activeWindows.length;
+                if (count <= 2) return Math.max(1, count);
+                if (count <= 4) return 2;
+                if (count <= 9) return 3;
+                return 4;
+            }
+            readonly property real gridSpacing: 20
+            readonly property real cardWidth: {
+                const available = gridArea.width - (gridCols - 1) * gridSpacing;
+                return Math.max(240, Math.floor(available / gridCols));
+            }
+            readonly property real cardHeight: {
+                const count = root.activeWindows.length;
+                if (count <= 4) return 260;
+                if (count <= 8) return 230;
+                return 210;
+            }
+
+            Flickable {
+                id: flick
                 anchors.fill: parent
+                contentWidth: width
+                contentHeight: grid.height + 20
                 clip: true
 
-                Flow {
-                    id: flowGrid
-                    width: gridArea.width
-                    spacing: 24
+                Grid {
+                    id: grid
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.max(0, Math.floor((gridArea.height - height) / 2))
+                    columns: gridArea.gridCols
+                    spacing: gridArea.gridSpacing
 
                     Repeater {
                         model: root.activeWindows
@@ -184,15 +239,16 @@ PanelWindow {
                             required property var modelData
                             required property int index
 
-                            // Responsive squircle card: 3 columns on typical display
-                            width: Math.max(280, (gridArea.width - 48) / Math.min(3, Math.max(1, root.activeWindows.length)))
-                            height: 190
+                            readonly property var waylandToplevel: root.findWaylandToplevel(modelData)
+
+                            width: gridArea.cardWidth
+                            height: gridArea.cardHeight
                             radius: 16
                             color: Theme.s2
                             border.width: hovWin.containsMouse ? 1.5 : 1
                             border.color: hovWin.containsMouse ? Theme.cyan : Theme.s3
 
-                            scale: hovWin.containsMouse ? 1.03 : 1.0
+                            scale: hovWin.containsMouse ? 1.025 : 1.0
                             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
                             Behavior on border.color { ColorAnimation { duration: 180 } }
 
@@ -210,7 +266,7 @@ PanelWindow {
                             Rectangle {
                                 id: cardHeader
                                 anchors { top: parent.top; left: parent.left; right: parent.right }
-                                height: 42
+                                height: 38
                                 radius: 16
                                 color: Qt.rgba(255, 255, 255, 0.04)
 
@@ -248,8 +304,8 @@ PanelWindow {
 
                                     // App Icon
                                     Image {
-                                        width: 20
-                                        height: 20
+                                        width: 18
+                                        height: 18
                                         source: root.getAppIcon(winCard.modelData.lastIpcObject?.class)
                                         fillMode: Image.PreserveAspectFit
                                         smooth: true
@@ -288,34 +344,89 @@ PanelWindow {
                                 }
                             }
 
-                            // Card Body: Window Title
-                            Item {
-                                anchors { top: cardHeader.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
+                            // Card Body: Window Snapshot (or fallback if unavailable)
+                            Rectangle {
+                                id: snapContainer
+                                anchors {
+                                    top: cardHeader.bottom
+                                    left: parent.left
+                                    right: parent.right
+                                    bottom: parent.bottom
+                                    margins: 8
+                                }
+                                radius: 12
+                                color: Qt.rgba(0, 0, 0, 0.35)
+                                clip: true
+                                border.width: 1
+                                border.color: Qt.rgba(255, 255, 255, 0.06)
 
-                                Column {
-                                    anchors.centerIn: parent
-                                    width: parent.width
-                                    spacing: 6
+                                ScreencopyView {
+                                    id: snapView
+                                    anchors.fill: parent
+                                    captureSource: winCard.waylandToplevel
+                                    live: root.open
+                                    paintCursor: false
+                                    visible: hasContent
+                                }
 
-                                    Text {
-                                        width: parent.width
-                                        text: winCard.modelData.title || winCard.modelData.lastIpcObject?.class || "Untitled"
-                                        font.family: Theme.title
-                                        font.pixelSize: 14
-                                        font.weight: Font.Bold
-                                        color: Theme.fg
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 3
-                                        elide: Text.ElideRight
-                                        horizontalAlignment: Text.AlignHCenter
+                                // Fallback display with app icon and title when no snapshot buffer is ready
+                                Item {
+                                    anchors.fill: parent
+                                    visible: !snapView.hasContent
+
+                                    Column {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 24
+                                        spacing: 8
+
+                                        Image {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 40
+                                            height: 40
+                                            source: root.getAppIcon(winCard.modelData.lastIpcObject?.class)
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true
+                                            opacity: 0.8
+                                        }
+
+                                        Text {
+                                            width: parent.width
+                                            text: winCard.modelData.title || winCard.modelData.lastIpcObject?.class || "Untitled"
+                                            font.family: Theme.title
+                                            font.pixelSize: 13
+                                            font.weight: Font.Bold
+                                            color: Theme.fg
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+
+                                        Text {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: "Click to focus"
+                                            font.family: Theme.ui
+                                            font.pixelSize: 10
+                                            color: Theme.mute
+                                        }
                                     }
+                                }
+
+                                // Translucent title banner at bottom of snapshot card
+                                Rectangle {
+                                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                    height: 26
+                                    color: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.75)
 
                                     Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: "Click to focus"
+                                        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: winCard.modelData.title || winCard.modelData.lastIpcObject?.class || "Window"
                                         font.family: Theme.ui
-                                        font.pixelSize: 10
-                                        color: Theme.mute
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fg
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }

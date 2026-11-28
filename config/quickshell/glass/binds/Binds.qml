@@ -35,7 +35,7 @@ PanelWindow {
         { cat: "APPS", key: "Super + E", desc: "File Manager (Thunar)", icon: "\u{F0214}" },
         { cat: "APPS", key: "Super + B", desc: "Web Browser (Chromium)", icon: "\u{F022D}" },
         { cat: "APPS", key: "Super + C", desc: "Code Editor (VS Code)", icon: "\u{F0169}" },
-        { cat: "APPS", key: "Super + N", desc: "Notion", icon: "\u{F009A}" },
+        { cat: "SYSTEM", key: "Super + N", desc: "Notification & Widget Center", icon: "\u{F0033}" },
         { cat: "APPS", key: "Super + M", desc: "Music Player", icon: "\u{F075A}" },
         { cat: "APPS", key: "Ctrl + Alt + V", desc: "Audio Settings (Pavucontrol)", icon: "\u{F057E}" },
 

@@ -18,6 +18,9 @@ PanelWindow {
     property int sel: 0
     property string calcResult: ""
     property int mode: 0 // 0: Apps, 1: Commands, 2: Windows, 3: Calculator
+    property bool showTabs: false
+
+    readonly property bool hasContent: (query.trim().length > 0) || showTabs || (mode !== 0)
 
     readonly property var modeLabels: [
         { id: 0, label: "Apps", icon: "\u{F000E}" },
@@ -36,12 +39,16 @@ PanelWindow {
         sel = 0;
         input.text = "";
         calcResult = "";
+        mode = 0;
+        showTabs = false;
         input.forceActiveFocus();
     }
 
     function close() {
         open = false;
         input.text = "";
+        mode = 0;
+        showTabs = false;
     }
 
     visible: t > 0
@@ -119,6 +126,9 @@ PanelWindow {
         const raw = root.query.trim();
         const q = raw.toLowerCase();
 
+        // At startup: pure typing space with zero suggestions until user types or presses Tab
+        if (!raw && root.mode === 0 && !root.showTabs) return [];
+
         // Direct prefix for command execution
         if (raw.startsWith(">") || root.mode === 1) {
             const cmd = raw.startsWith(">") ? raw.slice(1).trim() : raw;
@@ -158,6 +168,20 @@ PanelWindow {
         // Windows Mode
         if (root.mode === 2) {
             return filter(winItems, q);
+        }
+
+        // Calculator Mode (if explicit)
+        if (root.mode === 3) {
+            if (items.length > 0) return items;
+            return [{
+                id: "calc-hint",
+                name: "Calculator & Unit Converter",
+                generic: "Math / Currency / Units",
+                desc: "Type: 24 * 60, 15% of 250, 50 km to mi, 100 eur to usd",
+                src: root.icon("accessories-calculator"),
+                kind: "calc",
+                run: () => {}
+            }];
         }
 
         // Standard Apps Mode (combine with calculation result if present)
@@ -240,19 +264,113 @@ PanelWindow {
         }
     }
 
-    // Spotlight floating frosted acrylic panel
+    // =========================================================================
+    // Apple Intelligence Prismatic Liquid Border Glow
+    // Continuous multi-color rotating chromatic iridescent refraction spectrum
+    // =========================================================================
+    Item {
+        id: appleIntelligenceGlow
+        anchors.centerIn: panel
+        width: panel.width + 4
+        height: panel.height + 4
+        opacity: root.t
+        visible: root.t > 0
+        z: panel.z - 1
+
+        property real rotAngle: 0
+        NumberAnimation on rotAngle {
+            running: root.t > 0
+            loops: Animation.Infinite
+            from: 0
+            to: 360
+            duration: 4500
+        }
+
+        // 1. Ambient Breathing Iridescent Aura Halo
+        Shape {
+            id: ambientHalo
+            anchors.centerIn: parent
+            width: parent.width + 24
+            height: parent.height + 24
+            opacity: 0.55
+
+            SequentialAnimation on opacity {
+                running: root.t > 0
+                loops: Animation.Infinite
+                NumberAnimation { from: 0.40; to: 0.70; duration: 2200; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.70; to: 0.40; duration: 2200; easing.type: Easing.InOutSine }
+            }
+
+            ShapePath {
+                strokeWidth: 6
+                strokeColor: "transparent"
+                strokeGradient: ConicalGradient {
+                    centerX: ambientHalo.width / 2
+                    centerY: ambientHalo.height / 2
+                    angle: appleIntelligenceGlow.rotAngle
+                    GradientStop { position: 0.00; color: "#00F5D4" }
+                    GradientStop { position: 0.16; color: "#7209B7" }
+                    GradientStop { position: 0.33; color: "#F72585" }
+                    GradientStop { position: 0.50; color: "#FF9E00" }
+                    GradientStop { position: 0.67; color: "#06D6A0" }
+                    GradientStop { position: 0.83; color: "#4CC9F0" }
+                    GradientStop { position: 1.00; color: "#00F5D4" }
+                }
+                PathRectangle {
+                    x: 3; y: 3; width: ambientHalo.width - 6; height: ambientHalo.height - 6; radius: 28
+                }
+            }
+        }
+
+        // 2. Razor-Sharp 2.5px Iridescent Refraction Hairline (hugging squircle edge)
+        Shape {
+            id: prismHairline
+            anchors.fill: parent
+
+            ShapePath {
+                strokeWidth: 2.5
+                strokeColor: "transparent"
+                strokeGradient: ConicalGradient {
+                    centerX: prismHairline.width / 2
+                    centerY: prismHairline.height / 2
+                    angle: appleIntelligenceGlow.rotAngle
+                    GradientStop { position: 0.00; color: "#70C0D0" }
+                    GradientStop { position: 0.14; color: "#B48EAD" }
+                    GradientStop { position: 0.28; color: "#F72585" }
+                    GradientStop { position: 0.42; color: "#D08770" }
+                    GradientStop { position: 0.57; color: "#EBCB8B" }
+                    GradientStop { position: 0.71; color: "#A3BE8C" }
+                    GradientStop { position: 0.85; color: "#88C0D0" }
+                    GradientStop { position: 1.00; color: "#70C0D0" }
+                }
+                PathRectangle {
+                    x: 1; y: 1; width: prismHairline.width - 2; height: prismHairline.height - 2; radius: 22
+                }
+            }
+        }
+    }
+
+    // Spotlight floating frosted acrylic panel (Minimalist macOS Sequoia architecture)
     Rectangle {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.14 + 20 * (1 - root.t))
-        width: 760
-        height: 500
+        y: Math.round(parent.height * 0.16 + 16 * (1 - root.t))
+        width: 680
+        height: {
+            if (!root.hasContent) return 68;
+            const tabH = root.showTabs ? 42 : 0;
+            const listH = root.results.length === 0 ? 76 : Math.min(6, root.results.length) * 52;
+            const footerH = root.results.length > 0 ? 36 : 0;
+            return 68 + tabH + listH + footerH + (root.results.length > 0 ? 8 : 0);
+        }
         radius: 20
         color: Theme.s1
         border.width: 1
         border.color: Theme.s3
         opacity: root.t
         clip: true
+
+        Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
 
         // Top specular hairline
         Rectangle {
@@ -264,227 +382,281 @@ PanelWindow {
             radius: 20
         }
 
-        // Top Search Bar
-        Rectangle {
-            id: searchBar
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 56
-            color: "transparent"
+        Column {
+            anchors.fill: parent
 
-            Row {
-                anchors { left: parent.left; leftMargin: 18; right: escHint.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                spacing: 12
+            // 1. Search Bar Header (68px)
+            Item {
+                width: parent.width
+                height: 68
 
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "\u{F002}" // Magnifying glass
-                    font.family: Theme.nf
-                    font.pixelSize: 18
-                    color: Theme.cyan
-                }
+                Row {
+                    anchors { left: parent.left; leftMargin: 20; right: escHint.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    spacing: 12
 
-                TextInput {
-                    id: input
-                    width: parent.width - 40
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.family: Theme.ui
-                    font.pixelSize: 18
-                    color: Theme.fg
-                    clip: true
-                    activeFocusOnTab: true
-                    cursorDelegate: Item {} // Replace static default caret with fluid animated caret
-
-                    // Smooth fluid trailing cursor caret
-                    Rectangle {
-                        id: caret
-                        visible: input.activeFocus
-                        x: input.cursorRectangle.x
-                        y: input.cursorRectangle.y
-                        width: 2.5
-                        height: input.cursorRectangle.height
-                        radius: 1.25
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\u{F002}" // Magnifying glass
+                        font.family: Theme.nf
+                        font.pixelSize: 20
                         color: Theme.cyan
-
-                        Behavior on x {
-                            NumberAnimation { duration: 75; easing.type: Easing.OutQuad }
-                        }
-
-                        SequentialAnimation on opacity {
-                            running: input.activeFocus
-                            loops: Animation.Infinite
-                            NumberAnimation { from: 1; to: 1; duration: 500 }
-                            NumberAnimation { from: 0.2; to: 0.2; duration: 400 }
-                        }
                     }
 
-                    Text {
-                        anchors.fill: parent
-                        text: root.mode === 1 ? "Type a shell command..." : root.mode === 2 ? "Search open windows..." : root.mode === 3 ? "Enter math expression..." : "Spotlight Search, commands (>), or calc..."
-                        font: parent.font
-                        color: Theme.mute
-                        visible: !input.text
-                    }
-
-                    Keys.onEscapePressed: root.close()
-                    Keys.onReturnPressed: e => root.activateSelected(e.modifiers & Qt.ShiftModifier)
-                    Keys.onDownPressed: {
-                        if (root.sel < root.results.length - 1) root.sel++;
-                    }
-                    Keys.onUpPressed: {
-                        if (root.sel > 0) root.sel--;
-                    }
-                    Keys.onTabPressed: {
-                        root.mode = (root.mode + 1) % 4;
-                        root.sel = 0;
-                    }
-                    Keys.onBacktabPressed: {
-                        root.mode = (root.mode + 3) % 4;
-                        root.sel = 0;
-                    }
-                }
-            }
-
-            // Right Badges & Close Hint
-            Row {
-                id: escHint
-                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
-                spacing: 8
-
-                // Quick Calculation Chip
-                Rectangle {
-                    visible: !!root.calcResult
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 26
-                    width: calcRow.implicitWidth + 14
-                    radius: 13
-                    color: Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.20)
-                    border.width: 1
-                    border.color: Theme.cyan
-
-                    Row {
-                        id: calcRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text {
-                            text: "= " + root.calcResult
-                            font.family: Theme.mono
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
-                            color: Theme.cyan
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            Quickshell.execDetached(["wl-copy", root.calcResult]);
-                            root.close();
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 22
-                    width: escTxt.implicitWidth + 10
-                    radius: 5
-                    color: Qt.rgba(1, 1, 1, 0.08)
-                    Text {
-                        id: escTxt
-                        anchors.centerIn: parent
-                        text: "esc"
-                        font.family: Theme.mono
-                        font.pixelSize: 11
-                        color: Theme.mute
-                    }
-                }
-            }
-        }
-
-        // Mode Switcher Tabs
-        Rectangle {
-            id: modeBar
-            anchors { left: parent.left; right: parent.right; top: searchBar.bottom }
-            height: 36
-            color: Qt.rgba(0, 0, 0, 0.20)
-
-            Row {
-                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-                spacing: 6
-
-                Repeater {
-                    model: root.modeLabels
-
+                    // Mode Badge Pill (appears only if filtered via Tab, e.g. Windows / Commands)
                     Rectangle {
-                        id: tabBtn
-                        required property var modelData
+                        visible: root.mode !== 0
+                        anchors.verticalCenter: parent.verticalCenter
                         height: 24
-                        width: tabRow.implicitWidth + 16
-                        radius: 12
-                        color: root.mode === modelData.id ? Theme.cyan : tabHover.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06)
+                        width: modeRow.implicitWidth + 14
+                        radius: 6
+                        color: Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.18)
+                        border.width: 1
+                        border.color: Theme.cyan
 
                         Row {
-                            id: tabRow
+                            id: modeRow
                             anchors.centerIn: parent
-                            spacing: 6
+                            spacing: 5
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: tabBtn.modelData.icon
+                                text: root.modeLabels[root.mode]?.icon || ""
                                 font.family: Theme.nf
                                 font.pixelSize: 11
-                                color: root.mode === tabBtn.modelData.id ? "#0D1017" : Theme.fg
+                                color: Theme.cyan
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: tabBtn.modelData.label
+                                text: root.modeLabels[root.mode]?.label || ""
                                 font.family: Theme.ui
                                 font.pixelSize: 11
-                                font.weight: root.mode === tabBtn.modelData.id ? Font.Bold : Font.Normal
-                                color: root.mode === tabBtn.modelData.id ? "#0D1017" : Theme.fg
+                                font.weight: Font.DemiBold
+                                color: Theme.cyan
                             }
                         }
 
                         MouseArea {
-                            id: tabHover
                             anchors.fill: parent
-                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.mode = 0; input.forceActiveFocus(); }
+                        }
+                    }
+
+                    TextInput {
+                        id: input
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - (root.mode !== 0 ? modeRow.implicitWidth + 48 : 36)
+                        font.family: Theme.ui
+                        font.pixelSize: 19
+                        font.weight: Font.Normal
+                        color: Theme.fg
+                        clip: true
+                        activeFocusOnTab: true
+                        cursorDelegate: Item {}
+
+                        // Fluid animated caret
+                        Rectangle {
+                            id: caret
+                            visible: input.activeFocus
+                            x: input.cursorRectangle.x
+                            y: input.cursorRectangle.y
+                            width: 2.5
+                            height: input.cursorRectangle.height
+                            radius: 1.25
+                            color: Theme.cyan
+
+                            Behavior on x { NumberAnimation { duration: 75; easing.type: Easing.OutQuad } }
+
+                            SequentialAnimation on opacity {
+                                running: input.activeFocus
+                                loops: Animation.Infinite
+                                NumberAnimation { from: 1; to: 1; duration: 500 }
+                                NumberAnimation { from: 0.2; to: 0.2; duration: 400 }
+                            }
+                        }
+
+                        Text {
+                            anchors.fill: parent
+                            text: root.mode === 1 ? "Type a shell command..." : root.mode === 2 ? "Search open windows..." : root.mode === 3 ? "Enter math expression..." : "Spotlight Search, commands (>), or calc..."
+                            font: parent.font
+                            color: Theme.mute
+                            visible: !input.text
+                        }
+
+                        Keys.onEscapePressed: {
+                            if (root.showTabs || root.mode !== 0 || input.text) {
+                                root.showTabs = false;
+                                root.mode = 0;
+                                input.text = "";
+                            } else {
+                                root.close();
+                            }
+                        }
+                        Keys.onReturnPressed: e => root.activateSelected(e.modifiers & Qt.ShiftModifier)
+                        Keys.onDownPressed: {
+                            if (root.sel < root.results.length - 1) root.sel++;
+                        }
+                        Keys.onUpPressed: {
+                            if (root.sel > 0) root.sel--;
+                        }
+                        Keys.onTabPressed: {
+                            root.showTabs = true;
+                            root.mode = (root.mode + 1) % 4;
+                            root.sel = 0;
+                        }
+                        Keys.onBacktabPressed: {
+                            root.showTabs = true;
+                            root.mode = (root.mode + 3) % 4;
+                            root.sel = 0;
+                        }
+                    }
+                }
+
+                // Right Badges & Close Hint
+                Row {
+                    id: escHint
+                    anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                    spacing: 8
+
+                    // Quick Calculation Answer Chip
+                    Rectangle {
+                        visible: !!root.calcResult
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 26
+                        width: calcRow.implicitWidth + 16
+                        radius: 13
+                        color: Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.20)
+                        border.width: 1
+                        border.color: Theme.cyan
+
+                        Row {
+                            id: calcRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: "= " + root.calcResult
+                                font.family: Theme.mono
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: Theme.cyan
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                root.mode = tabBtn.modelData.id;
-                                root.sel = 0;
-                                input.forceActiveFocus();
+                                Quickshell.execDetached(["wl-copy", root.calcResult]);
+                                root.close();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 22
+                        width: escTxt.implicitWidth + 10
+                        radius: 5
+                        color: Qt.rgba(1, 1, 1, 0.08)
+                        Text {
+                            id: escTxt
+                            anchors.centerIn: parent
+                            text: "esc"
+                            font.family: Theme.mono
+                            font.pixelSize: 11
+                            color: Theme.mute
+                        }
+                    }
+                }
+            }
+
+            // 2. Tabs Bar (revealed when user clicks or presses Tab)
+            Rectangle {
+                id: tabsBar
+                visible: root.showTabs
+                width: parent.width
+                height: root.showTabs ? 42 : 0
+                color: "transparent"
+                clip: true
+
+                Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutQuad } }
+
+                Row {
+                    anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                    spacing: 8
+
+                    Repeater {
+                        model: root.modeLabels
+
+                        Rectangle {
+                            id: tabChip
+                            required property var modelData
+                            height: 26
+                            width: chipRow.implicitWidth + 18
+                            radius: 8
+                            color: root.mode === modelData.id ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.22) : chipHov.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05)
+                            border.width: 1
+                            border.color: root.mode === modelData.id ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
+
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tabChip.modelData.icon
+                                    font.family: Theme.nf
+                                    font.pixelSize: 11
+                                    color: root.mode === tabChip.modelData.id ? Theme.cyan : Theme.sub
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tabChip.modelData.label
+                                    font.family: Theme.ui
+                                    font.pixelSize: 11
+                                    font.weight: root.mode === tabChip.modelData.id ? Font.Bold : Font.Normal
+                                    color: root.mode === tabChip.modelData.id ? Theme.fg : Theme.sub
+                                }
+                            }
+
+                            MouseArea {
+                                id: chipHov
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.mode = tabChip.modelData.id;
+                                    root.sel = 0;
+                                    input.forceActiveFocus();
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Horizontal Divider Hairline
-        Rectangle {
-            id: divLine
-            anchors { left: parent.left; right: parent.right; top: modeBar.bottom }
-            height: 1
-            color: Qt.rgba(1, 1, 1, 0.10)
-        }
+            // Divider Hairline
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Qt.rgba(1, 1, 1, 0.08)
+                visible: root.hasContent && (root.results.length > 0 || root.showTabs)
+            }
 
-        // Two-Pane Content Area
-        Item {
-            anchors { left: parent.left; right: parent.right; top: divLine.bottom; bottom: parent.bottom }
-
-            // Left Pane: Results List
+            // 3. Results List (Single Column)
             Item {
-                id: leftPane
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: 340
+                width: parent.width
+                height: parent.height - 68 - (root.showTabs ? 42 : 0) - (root.results.length > 0 ? 37 : 0)
+                visible: root.hasContent
+                clip: true
 
                 ListView {
                     id: resList
-                    anchors { fill: parent; margins: 10 }
-                    spacing: 4
+                    anchors { fill: parent; margins: 8; leftMargin: 12; rightMargin: 12 }
+                    spacing: 3
                     clip: true
                     model: root.results
                     boundsBehavior: Flickable.StopAtBounds
+                    currentIndex: root.sel
+                    onCurrentIndexChanged: root.sel = currentIndex
 
                     delegate: Rectangle {
                         id: itemCard
@@ -492,53 +664,118 @@ PanelWindow {
                         required property int index
 
                         width: resList.width
-                        height: 48
-                        radius: 10
-                        color: root.sel === index ? Qt.rgba(1, 1, 1, 0.14) : itemHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                        height: itemCard.modelData.kind === "calc" ? 58 : 50
+                        radius: 12
+                        color: root.sel === index ? Qt.rgba(1, 1, 1, 0.12) : itemHover.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
                         border.width: root.sel === index ? 1 : 0
-                        border.color: Theme.specular
+                        border.color: Theme.s3
                         clip: true
 
-                        SpecularGlow {
-                            glowRadius: 80
-                            maxOpacity: 0.8
+                        // Top specular catch on selected item
+                        Rectangle {
+                            visible: root.sel === itemCard.index
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+                            height: 1
+                            color: Theme.specular
+                            opacity: 0.6
                         }
 
-                        Row {
-                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                            spacing: 10
+                        Item {
+                            anchors { fill: parent; leftMargin: 12; rightMargin: 14 }
 
-                            Image {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 28
-                                height: 28
-                                source: itemCard.modelData.src || ""
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
-                            }
+                            Row {
+                                anchors { left: parent.left; right: badgeItem.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                spacing: 12
 
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 38
-                                spacing: 2
+                                // Icon
+                                Rectangle {
+                                    width: 32
+                                    height: 32
+                                    radius: 8
+                                    color: Qt.rgba(1, 1, 1, 0.05)
+                                    anchors.verticalCenter: parent.verticalCenter
 
-                                Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: itemCard.modelData.name
-                                    font.family: Theme.ui
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                    color: root.sel === itemCard.index ? Theme.fg : Theme.fg
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 26
+                                        height: 26
+                                        source: itemCard.modelData.src || ""
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true
+                                        visible: itemCard.modelData.kind !== "calc"
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: itemCard.modelData.kind === "calc"
+                                        text: "\u{F01EC}"
+                                        font.family: Theme.nf
+                                        font.pixelSize: 18
+                                        color: Theme.cyan
+                                    }
                                 }
 
+                                // Title and Subtitle
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 44
+                                    spacing: 1
+
+                                    Text {
+                                        width: parent.width
+                                        elide: Text.ElideRight
+                                        text: itemCard.modelData.name
+                                        font.family: itemCard.modelData.kind === "calc" ? Theme.mono : Theme.ui
+                                        font.pixelSize: itemCard.modelData.kind === "calc" ? 15 : 13
+                                        font.weight: Font.DemiBold
+                                        color: itemCard.modelData.kind === "calc" ? Theme.cyan : Theme.fg
+                                    }
+
+                                    Text {
+                                        width: parent.width
+                                        elide: Text.ElideRight
+                                        text: itemCard.modelData.generic || itemCard.modelData.desc || ""
+                                        font.family: Theme.ui
+                                        font.pixelSize: 10
+                                        color: Theme.sub
+                                    }
+                                }
+                            }
+
+                            // Right Action / Category Badge
+                            Row {
+                                id: badgeItem
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                spacing: 8
+
+                                // Action Hint when Selected
+                                Rectangle {
+                                    visible: root.sel === itemCard.index
+                                    height: 22
+                                    width: actTxt.implicitWidth + 12
+                                    radius: 6
+                                    color: Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.18)
+                                    border.width: 1
+                                    border.color: Theme.cyan
+
+                                    Text {
+                                        id: actTxt
+                                        anchors.centerIn: parent
+                                        text: itemCard.modelData.kind === "calc" ? "↵ Copy" : itemCard.modelData.kind === "cmd" ? "↵ Run" : itemCard.modelData.kind === "win" ? "↵ Switch" : "↵ Open"
+                                        font.family: Theme.ui
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: Theme.cyan
+                                    }
+                                }
+
+                                // Category Label when not selected
                                 Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: itemCard.modelData.generic || itemCard.modelData.desc || ""
+                                    visible: root.sel !== itemCard.index
+                                    text: itemCard.modelData.kind === "calc" ? "Math" : itemCard.modelData.kind === "cmd" ? "Command" : itemCard.modelData.kind === "win" ? "Window" : "Application"
                                     font.family: Theme.ui
-                                    font.pixelSize: 10
-                                    color: Theme.sub
+                                    font.pixelSize: 11
+                                    color: Theme.mute
                                 }
                             }
                         }
@@ -556,10 +793,10 @@ PanelWindow {
                     }
                 }
 
-                // Empty State
+                // Empty State Placeholder
                 Item {
                     anchors.centerIn: parent
-                    visible: root.results.length === 0
+                    visible: root.results.length === 0 && root.hasContent
 
                     Column {
                         anchors.centerIn: parent
@@ -568,7 +805,7 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "\u{F002}"
                             font.family: Theme.nf
-                            font.pixelSize: 28
+                            font.pixelSize: 24
                             color: Theme.mute
                         }
                         Text {
@@ -582,121 +819,56 @@ PanelWindow {
                 }
             }
 
-            // Vertical Center Divider Hairline
-            Rectangle {
-                anchors { top: parent.top; bottom: parent.bottom; left: leftPane.right }
-                width: 1
-                color: Qt.rgba(1, 1, 1, 0.08)
-            }
-
-            // Right Pane: Detail & Quick Action Card
+            // 4. Minimal Bottom Footer (36px)
             Item {
-                id: rightPane
-                anchors { left: leftPane.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: parent.width
+                height: 36
+                visible: root.results.length > 0 && root.hasContent
 
-                readonly property var cur: root.results.length > 0 && root.sel >= 0 && root.sel < root.results.length ? root.results[root.sel] : null
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    height: 1
+                    color: Qt.rgba(1, 1, 1, 0.06)
+                }
 
-                Column {
-                    anchors.centerIn: parent
-                    width: parent.width - 40
-                    spacing: 12
-                    visible: !!rightPane.cur
+                Item {
+                    anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
 
-                    // Big App / Result Icon
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 80
-                        height: 80
-                        radius: 20
-                        color: Qt.rgba(1, 1, 1, 0.06)
-                        border.width: 1
-                        border.color: Theme.s3
-
-                        Image {
-                            anchors.centerIn: parent
-                            width: 56
-                            height: 56
-                            source: rightPane.cur?.src || ""
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                        }
-                    }
-
-                    // Title & Category
-                    Column {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width
-                        spacing: 4
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: rightPane.cur?.kind === "calc" ? root.calcResult : (rightPane.cur?.name || "")
-                            font.family: Theme.title
-                            font.pixelSize: rightPane.cur?.kind === "calc" ? 26 : 18
-                            font.weight: Font.Bold
-                            color: rightPane.cur?.kind === "calc" ? Theme.cyan : Theme.fg
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: rightPane.cur?.kind === "calc" ? `Formula: ${root.query.trim()}` : (rightPane.cur?.generic || (rightPane.cur?.kind === "cmd" ? "Command" : "Application"))
-                            font.family: Theme.ui
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                            color: rightPane.cur?.kind === "calc" ? Theme.fg : Theme.cyan
-                        }
-                    }
-
-                    // Description
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - 20
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                        text: rightPane.cur?.desc || "Ready to execute"
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        text: `${root.results.length} result${root.results.length === 1 ? "" : "s"}`
                         font.family: Theme.ui
-                        font.pixelSize: 11
-                        color: Theme.sub
+                        font.pixelSize: 10
+                        color: Theme.mute
                     }
 
-                    Item { width: 1; height: 10 }
+                    Row {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 12
 
-                    // Action Button
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 160
-                        height: 36
-                        radius: 18
-                        color: Theme.cyan
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: rightPane.cur?.kind === "cmd" ? "\u{F012C}" : rightPane.cur?.kind === "win" ? "\u{F031E}" : rightPane.cur?.kind === "calc" ? "\u{F00EC}" : "\u{F0403}"
-                                font.family: Theme.nf
-                                font.pixelSize: 12
-                                color: "#0D1017"
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: rightPane.cur?.kind === "cmd" ? "Run Command" : rightPane.cur?.kind === "win" ? "Switch Window" : rightPane.cur?.kind === "calc" ? "Copy Answer" : "Open Application"
-                                font.family: Theme.ui
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                color: "#0D1017"
-                            }
+                        Text {
+                            text: "↵ Open"
+                            font.family: Theme.ui
+                            font.pixelSize: 10
+                            color: Theme.sub
                         }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.activateSelected(false)
+                        Text {
+                            text: "↑↓ Navigate"
+                            font.family: Theme.ui
+                            font.pixelSize: 10
+                            color: Theme.mute
+                        }
+                        Text {
+                            text: "⇥ Mode"
+                            font.family: Theme.ui
+                            font.pixelSize: 10
+                            color: Theme.mute
+                        }
+                        Text {
+                            text: "esc Close"
+                            font.family: Theme.ui
+                            font.pixelSize: 10
+                            color: Theme.mute
                         }
                     }
                 }

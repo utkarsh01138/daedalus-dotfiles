@@ -55,15 +55,16 @@ PanelWindow {
 
     // Click masking: background scrim intercepts clicks when open, 100% pass-through when closed
     mask: Region {
-        item: root.open ? scrim : null
+        item: (root.open || root.t > 0) ? scrim : null
     }
 
-    // Dismiss when clicking outside the panel (100% transparent backdrop)
+    // Scrim darkens the screen when control center is open (same 35% black as Deck.qml)
     Rectangle {
         id: scrim
         anchors.fill: parent
-        color: "transparent"
-        visible: root.open
+        color: "#000000"
+        opacity: 0.35 * root.t
+        visible: root.t > 0
         MouseArea {
             anchors.fill: parent
             onClicked: root.close()
@@ -497,6 +498,119 @@ PanelWindow {
                             onClicked: Sys.toggleCaffeine()
                         }
                     }
+                }
+
+                // Atmosphere / Anemoi Primary Capsule Tile
+                Rectangle {
+                    width: parent.width
+                    height: 52
+                    radius: 16
+                    color: Theme.state.anemoi ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.22) : Theme.s2
+                    border.width: 1
+                    border.color: Theme.state.anemoi ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.45) : Qt.rgba(1, 1, 1, 0.10)
+                    clip: true
+
+                    SpecularGlow { glowRadius: 80; maxOpacity: 0.6 }
+
+                    Row {
+                        anchors { fill: parent; margins: 8 }
+                        spacing: 10
+
+                        // Atmosphere Round Power Toggle Button
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 36
+                            height: 36
+                            radius: 18
+                            color: Theme.state.anemoi ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: {
+                                    const m = Theme.state.anemoiMode || "auto";
+                                    if (m === "winter") return "\u{F0598}";
+                                    if (m === "spring") return "\u{F0595}";
+                                    if (m === "summer") return "\u{F0599}";
+                                    if (m === "monsoon") return "\u{F0597}";
+                                    if (m === "autumn") return "\u{F0590}";
+                                    return "\u{F0598}";
+                                }
+                                font.family: Theme.nf
+                                font.pixelSize: 15
+                                color: Theme.state.anemoi ? "#0D1017" : Theme.fg
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Theme.state.anemoi = !Theme.state.anemoi
+                            }
+                        }
+
+                        // Atmosphere Status Information
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 36 - 32 - 20
+                            spacing: 1
+
+                            Text {
+                                text: "Atmosphere"
+                                font.family: Theme.ui
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: Theme.fg
+                            }
+
+                            Text {
+                                text: {
+                                    if (!Theme.state.anemoi) return "Off";
+                                    const m = Theme.state.anemoiMode || "auto";
+                                    const s = m === "auto" ? "Auto Sync" : m.charAt(0).toUpperCase() + m.slice(1);
+                                    const intv = (Theme.state.anemoiInteractive || false) ? " · Play Mode" : " · Ambient";
+                                    return s + intv;
+                                }
+                                font.family: Theme.ui
+                                font.pixelSize: 10
+                                color: Theme.state.anemoi ? Theme.cyan : Theme.sub
+                            }
+                        }
+
+                        // Expand Sub-Menu Chevron Button
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 30
+                            height: 30
+                            radius: 15
+                            color: hovAnemoiExp.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.pick === "anemoi" ? "\u{F0140}" : "\u{F0142}"
+                                font.family: Theme.nf
+                                font.pixelSize: 12
+                                color: Theme.sub
+                            }
+
+                            MouseArea {
+                                id: hovAnemoiExp
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.pin();
+                                    root.pick = root.pick === "anemoi" ? "" : "anemoi";
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Anemoi Seasonal Sub-Menu Picker
+                AnemoiPicker {
+                    width: parent.width
+                    visible: root.pick === "anemoi"
+                    onTouched: root.pin()
                 }
 
                 // Sub-Menu Picker (Wi-Fi or Bluetooth inline list)

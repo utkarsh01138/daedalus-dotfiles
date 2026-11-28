@@ -1,0 +1,1 @@
+/home/utki/MyData/MyFiles/Programming/Projects/Anemoi/platforms/quickshell/AnemoiPicker.qml

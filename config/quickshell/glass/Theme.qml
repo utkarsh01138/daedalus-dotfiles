@@ -55,7 +55,11 @@ Singleton {
         return m && Quickshell.screens.filter(s => s.model.trim() === m).length === 1 ? m : name;
     }
     function own(name) { return st.screens[sid(name)] ?? st.screens[name]; }
-    function scr(name, key) { return own(name)?.[key] ?? { wall: st.wall, widgets: st.widgets }[key] ?? true; }
+    function scr(name, key) {
+        const v = own(name)?.[key] ?? { wall: st.wall, widgets: st.widgets }[key];
+        if (v !== undefined) return v;
+        return key === "widgets" ? [] : true;
+    }
     function setScr(name, key, v) {
         const o = Object.assign({}, own(name)), all = Object.assign({}, st.screens);
         if (v === undefined) delete o[key];
@@ -198,10 +202,11 @@ Singleton {
            + `hl.animation({ leaf = "border", enabled = true, speed = 5, bezier = "appleEase" }); `
            + `hl.window_rule({ match = { class = "kitty" }, opacity = "0.82 0.72 override" }); `
            + `hl.window_rule({ match = { class = "agy-term" }, opacity = "0.85 0.75 override" }); `
-           + `hl.layer_rule({ match = { namespace = "glass-(launcher|quick|deck|notifs|bar|dock|osd|battery|island|note|mission|corners)" }, no_anim = true }); `
+           + `hl.layer_rule({ match = { namespace = "glass-(launcher|quick|deck|notifs|bar|dock|osd|battery|island|note|corners|widgets|quicklook|shake-cursor)" }, no_anim = true }); `
+           + `hl.layer_rule({ match = { namespace = "glass-mission" }, no_anim = true, blur = true }); `
            + `hl.config({ general = { gaps_in = ${g ? 0 : 8}, gaps_out = ${g ? 0 : 10}, border_size = 1, allow_tearing = ${g}, `
            + `col = { active_border = ${activeBorder}, inactive_border = ${inactiveBorder} } }, `
-           + `decoration = { rounding = ${g ? 0 : 18}, active_opacity = 0.85, inactive_opacity = 0.75, `
+           + `decoration = { rounding = ${g ? 0 : 18}, `
            + `blur = { enabled = true, passes = 4, size = 7, noise = 0.02, contrast = 0.95, brightness = 1.05 }, `
            + `shadow = { enabled = true, range = 32, render_power = 3, color = "rgba(00000055)" } }, `
            + `group = { col = { border_active = ${activeBorder}, border_inactive = ${inactiveBorder}, border_locked_active = ${activeBorder}, border_locked_inactive = ${inactiveBorder} }, `

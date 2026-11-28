@@ -20,6 +20,8 @@ Singleton {
     property bool deckOpen: false
     // When wallpaper picker is open, wallpaper updates instantly without the wave animation
     property bool wallOpen: false
+    // When iPadOS notification center drawer is open
+    property bool widgetsOpen: false
 
     // ---- Audio controls via Pipewire ----
     readonly property var sink: Pipewire.defaultAudioSink

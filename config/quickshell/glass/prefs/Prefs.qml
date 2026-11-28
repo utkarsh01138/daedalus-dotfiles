@@ -71,8 +71,12 @@ PanelWindow {
     function edit(key, f) {
         const a = list(key).slice();
         f(a);
-        if (key === "widgets" && (multi || Theme.own(mon)?.widgets)) Theme.setScr(mon, "widgets", a);
-        else Theme.state[key] = a;
+        if (key === "widgets") {
+            Theme.setScr(mon, "widgets", a);
+            Theme.state.widgets = a;
+        } else {
+            Theme.state[key] = a;
+        }
     }
     function move(key, i, to) {
         if (to < 0 || to >= list(key).length || to === i) return i;
