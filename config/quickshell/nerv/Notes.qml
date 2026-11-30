@@ -10,10 +10,11 @@ Singleton {
 
     readonly property var list: server.trackedNotifications.values
     property var times: ({}) // id -> timestamp arrived: Quickshell Notification objects don't carry their own arrival time
+    property var recentKeys: ({}) // key -> timestamp to deduplicate repeat events
     signal arrived(var n)
 
     // Long-running task progress — hint value (notify-send -h int:value:64 ...): rendered on bottom Glyph bar
-    readonly property var task: list.slice().reverse().find(n => n.hints?.value !== undefined) ?? null
+    readonly property var task: list.slice().reverse().find(n => (n.hints && n.hints.value !== undefined)) ?? null
 
     NotificationServer {
         id: server
@@ -21,8 +22,12 @@ Singleton {
         imageSupported: true
         keepOnReload: false
         onNotification: n => {
+            const now = Date.now();
+            const key = `${n.appName || ""}:${n.summary || ""}:${n.body || ""}`;
+            if (root.recentKeys && root.recentKeys[key] && (now - root.recentKeys[key] < 3500)) return;
             n.tracked = true;
-            root.times = Object.assign({}, root.times, { [n.id]: Date.now() });
+            root.recentKeys = Object.assign({}, root.recentKeys, { [key]: now });
+            root.times = Object.assign({}, root.times, { [n.id]: now });
             if (!Theme.state.dnd || n.urgency === NotificationUrgency.Critical) root.arrived(n);
         }
     }
