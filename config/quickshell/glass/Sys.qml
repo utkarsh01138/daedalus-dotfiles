@@ -27,13 +27,16 @@ Singleton {
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var mic: Pipewire.defaultAudioSource
     PwObjectTracker { objects: [root.sink, root.mic] }
-    readonly property real vol: sink?.audio?.volume ?? 0
-    readonly property bool muted: sink?.audio?.muted ?? true
-    readonly property bool micOn: !(mic?.audio?.muted ?? true)
+    readonly property real vol: (sink && sink.audio) ? sink.audio.volume : 0
+    readonly property bool muted: (sink && sink.audio) ? sink.audio.muted : true
+    readonly property bool micOn: (mic && mic.audio) ? !mic.audio.muted : false
     function setVol(v) {
-        if (!sink?.audio) return;
+        if (!sink || !sink.audio) return;
         sink.audio.muted = false;
         sink.audio.volume = Math.max(0, Math.min(1, v));
+    }
+    function toggleMute() {
+        if (sink && sink.audio) sink.audio.muted = !sink.audio.muted;
     }
     // Microphone in use indicator (illuminates center dot in bar)
     PwNodeLinkTracker { id: micUse; node: root.mic }

@@ -17,16 +17,6 @@ Rectangle {
     border.color: Qt.rgba(1, 1, 1, 0.12)
     clip: true
 
-    // Top-edge light refraction catch (specular hairline)
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        anchors.margins: 1
-        height: 1
-        radius: root.radius
-        color: Theme.specular
-        opacity: 0.65
-    }
-
     // Dynamic Specular Cursor Glow
     SpecularGlow {
         id: glow

@@ -1,2 +1,8 @@
-/* glass: Liquid Frosted Acrylic palette for GTK4 */
-@import url("../gtk-3.0/gtk.css");
+/* glass: Smoked Charcoal / Milk Glass palette for GTK3 (Thunar) */
+.thunar window.background, .thunar scrolledwindow { background-color: rgba(20, 22, 28, 0.90); }
+.thunar .standard-view, .thunar .standard-view .view:not(.rubberband) { background-color: transparent; }
+.thunar .sidebar, .thunar .sidebar treeview.view { background-color: rgba(15, 17, 23, 0.92); border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.thunar menubar, .thunar toolbar, .thunar headerbar, .thunar statusbar { background-color: rgba(18, 20, 26, 0.92); background-image: none; border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+.thunar paned > separator { min-width: 1px; background-color: rgba(255, 255, 255, 0.08); }
+.thunar .sidebar *:selected, .thunar .sidebar *:selected:backdrop { background-color: rgba(112, 192, 208, 0.24); color: #70C0D0; border-radius: 6px; }
+.thunar .standard-view .view:not(.rubberband) *:selected, .thunar .standard-view .view:not(.rubberband) *:selected:backdrop { background-color: rgba(112, 192, 208, 0.24); border-radius: 8px; }

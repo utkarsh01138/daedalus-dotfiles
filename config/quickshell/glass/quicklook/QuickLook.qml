@@ -148,16 +148,6 @@ PanelWindow {
 
         Behavior on scale { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
 
-        // Top specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 6
-            height: 1
-            color: Theme.specular
-            opacity: 0.8
-            radius: card.radius
-        }
-
         // Top Header Toolbar
         Rectangle {
             id: toolbar

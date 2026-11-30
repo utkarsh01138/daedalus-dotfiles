@@ -13,29 +13,29 @@ Singleton {
 
     readonly property alias state: st
     readonly property var pal: make({})
-    readonly property bool light: pal.light
+    readonly property bool light: st.light
 
-    // Exact tokens from Section 5.5: Profile 4: glass
-    readonly property color bg: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.92) // Smoky deep obsidian acrylic base
-    readonly property color card: Qt.rgba(1, 1, 1, 0.08)                     // Elevated floating frosted card surface
-    readonly property color specular: Qt.rgba(1, 1, 1, 0.22)                 // Top-edge specular white light refraction hairline
-    readonly property color cyan: "#70C0D0"                                  // Icy glacial glow (active focus highlight)
-    readonly property color lavender: "#B48EAD"                              // Luminous soft neon purple (media & secondary tags)
-    readonly property color fg: "#FFFFFF"                                    // Optical white with soft drop-shadow
-    readonly property color sub: "#C0CCE0"                                   // High-legibility frosted secondary text
+    // Exact tokens from Section 5.5: Profile 4: glass (adapts dynamically to Dark / Light Mode)
+    readonly property color bg: root.light ? Qt.rgba(242 / 255, 245 / 255, 250 / 255, 0.84) : Qt.rgba(16 / 255, 19 / 255, 25 / 255, 0.80)
+    readonly property color card: root.light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color specular: root.light ? Qt.rgba(1, 1, 1, 0.75) : Qt.rgba(1, 1, 1, 0.22)
+    readonly property color cyan: root.light ? "#007AFF" : "#70C0D0"
+    readonly property color lavender: root.light ? "#9333EA" : "#B48EAD"
+    readonly property color fg: root.light ? "#111827" : "#FFFFFF"
+    readonly property color sub: root.light ? "#4B5563" : "#C0CCE0"
 
-    // QuickShell component mapping roles: deep obsidian acrylic guarantees high contrast & legibility
-    readonly property color s1: Qt.rgba(18 / 255, 22 / 255, 32 / 255, 0.94) // Major panels (Prefs, Clip, Cal, Charms)
-    readonly property color s2: Qt.rgba(30 / 255, 38 / 255, 54 / 255, 0.90) // Secondary surfaces & tiles
-    readonly property color s3: Qt.rgba(255, 255, 255, 0.16)                 // Specular borders, dividers
-    readonly property color mute: "#6B7B9E"                                  // Subdued metadata & inactive icons
-    readonly property color grey: "#A3B1CC"                                  // Frosted secondary labels
-    readonly property color ink: "#0D1017"                                   // Dark text on bright active pills
-    readonly property color accent: cyan                                     // Primary interactive accent
-    readonly property color red: "#FF5C5C"                                   // macOS window close red / critical alerts
-    readonly property color yellow: "#FFBD2E"                                // macOS window minimize yellow
-    readonly property color green: "#27C93F"                                 // macOS window maximize green
-    readonly property color glow: Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.40)
+    // QuickShell component mapping roles: translucent smoked charcoal (dark) or milk glass (light)
+    readonly property color s1: root.light ? Qt.rgba(245 / 255, 247 / 255, 252 / 255, 0.82) : Qt.rgba(20 / 255, 23 / 255, 30 / 255, 0.78)
+    readonly property color s2: root.light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color s3: root.light ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color mute: root.light ? "#6B7280" : "#7A8AA6"
+    readonly property color grey: root.light ? "#374151" : "#A3B1CC"
+    readonly property color ink: root.light ? "#FFFFFF" : "#0D1017"
+    readonly property color accent: cyan
+    readonly property color red: "#FF5C5C"
+    readonly property color yellow: "#FFBD2E"
+    readonly property color green: "#27C93F"
+    readonly property color glow: root.light ? Qt.rgba(0, 122 / 255, 1, 0.28) : Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.40)
     readonly property color scrim: Qt.rgba(0, 0, 0, 0.45)
 
     // Typography hierarchy
@@ -96,7 +96,12 @@ Singleton {
     }
 
     function pair(l) { return null; }
-    function setLight(l) { st.light = false; }
+    function setLight(l) {
+        st.light = !!l;
+        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", st.light ? "prefer-light" : "prefer-dark"]);
+        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", st.light ? "Adwaita" : "Adwaita-dark"]);
+        apply();
+    }
 
     readonly property var styles: []
 
@@ -168,6 +173,13 @@ Singleton {
             property int anemoiSpeed: 100
             property bool anemoiInteractive: false
             property var hotCorners: ({ topLeft: "none", topRight: "quick", bottomLeft: "missioncontrol", bottomRight: "quicknote" })
+            property real quickOpacity: 0.64
+            property string ccSquircle1: "night"
+            property string ccSquircle2: "mission"
+            property bool ccShowCaffeine: true
+            property bool ccShowMedia: true
+            property bool ccShowFocus: true
+            property bool ccShowAnemoi: false
         }
     }
 
@@ -178,6 +190,7 @@ Singleton {
     function hypr(lua) { Quickshell.execDetached(["hyprctl", "eval", lua]); }
 
     FileView { id: kitty; path: Quickshell.env("HOME") + "/.config/demonshot/kitty.conf"; printErrors: false }
+    FileView { id: gtkCss; path: Quickshell.shellPath("term/gtk-3.0/gtk.css"); printErrors: false }
 
     function apply() {
         const r = Rules.store, g = r.game;
@@ -202,12 +215,13 @@ Singleton {
            + `hl.animation({ leaf = "border", enabled = true, speed = 5, bezier = "appleEase" }); `
            + `hl.window_rule({ match = { class = "kitty" }, opacity = "0.82 0.72 override" }); `
            + `hl.window_rule({ match = { class = "agy-term" }, opacity = "0.85 0.75 override" }); `
-           + `hl.layer_rule({ match = { namespace = "glass-(launcher|quick|deck|notifs|bar|dock|osd|battery|island|note|corners|widgets|quicklook|shake-cursor)" }, no_anim = true }); `
-           + `hl.layer_rule({ match = { namespace = "glass-mission" }, no_anim = true, blur = true }); `
+           + `hl.window_rule({ match = { class = "^(thunar|Thunar)$" }, opacity = "0.78 0.68 override" }); `
+           + `hl.layer_rule({ match = { namespace = "glass-(deck|notifs|osd|battery|note|corners|widgets|quicklook|shake-cursor|scrim)" }, no_anim = true }); `
+           + `hl.layer_rule({ match = { namespace = "glass-(mission|quick|launcher|bar|dock|island|prefs)" }, no_anim = true, blur = true, ignore_alpha = 0.15 }); `
            + `hl.config({ general = { gaps_in = ${g ? 0 : 8}, gaps_out = ${g ? 0 : 10}, border_size = 1, allow_tearing = ${g}, `
            + `col = { active_border = ${activeBorder}, inactive_border = ${inactiveBorder} } }, `
            + `decoration = { rounding = ${g ? 0 : 18}, `
-           + `blur = { enabled = true, passes = 4, size = 7, noise = 0.02, contrast = 0.95, brightness = 1.05 }, `
+           + `blur = { enabled = true, passes = 4, size = 8, noise = 0.015, contrast = 0.96, brightness = 1.04 }, `
            + `shadow = { enabled = true, range = 32, render_power = 3, color = "rgba(00000055)" } }, `
            + `group = { col = { border_active = ${activeBorder}, border_inactive = ${inactiveBorder}, border_locked_active = ${activeBorder}, border_locked_inactive = ${inactiveBorder} }, `
            + `groupbar = { font_family = "${ui}", text_color = "rgb(FFFFFF)", col = { active = "rgba(255,255,255,0.18)", inactive = "rgba(255,255,255,0.06)", locked_active = "rgba(255,255,255,0.18)", locked_inactive = "rgba(255,255,255,0.06)" } } }, `
@@ -239,6 +253,24 @@ Singleton {
            + "tab_bar_background #0D1017\n"
            + glassAnsi.map((c, i) => `color${i} ${c}`).join("\n") + "\n");
         Quickshell.execDetached(["pkill", "-USR1", "-x", "kitty"]);
+
+        // Sync Smoked Charcoal / Milk Glass styling for GTK (Thunar)
+        const tkBg = root.light ? "rgba(244, 246, 252, 0.92)" : "rgba(20, 22, 28, 0.90)";
+        const tkSide = root.light ? "rgba(232, 236, 246, 0.94)" : "rgba(15, 17, 23, 0.92)";
+        const tkChrome = root.light ? "rgba(238, 241, 249, 0.94)" : "rgba(18, 20, 26, 0.92)";
+        const tkBorder = root.light ? "rgba(0, 0, 0, 0.10)" : "rgba(255, 255, 255, 0.08)";
+        const tkAcc = root.light ? "#007AFF" : "#70C0D0";
+        const tkAccBg = root.light ? "rgba(0, 122, 255, 0.22)" : "rgba(112, 192, 208, 0.24)";
+        gtkCss.setText(
+            "/* glass: Smoked Charcoal / Milk Glass palette for GTK3 (Thunar) */\n"
+            + `.thunar window.background, .thunar scrolledwindow { background-color: ${tkBg}; }\n`
+            + `.thunar .standard-view, .thunar .standard-view .view:not(.rubberband) { background-color: transparent; }\n`
+            + `.thunar .sidebar, .thunar .sidebar treeview.view { background-color: ${tkSide}; border-right: 1px solid ${tkBorder}; }\n`
+            + `.thunar menubar, .thunar toolbar, .thunar headerbar, .thunar statusbar { background-color: ${tkChrome}; background-image: none; border-color: ${tkBorder}; box-shadow: none; }\n`
+            + `.thunar paned > separator { min-width: 1px; background-color: ${tkBorder}; }\n`
+            + `.thunar .sidebar *:selected, .thunar .sidebar *:selected:backdrop { background-color: ${tkAccBg}; color: ${tkAcc}; border-radius: 6px; }\n`
+            + `.thunar .standard-view .view:not(.rubberband) *:selected, .thunar .standard-view .view:not(.rubberband) *:selected:backdrop { background-color: ${tkAccBg}; border-radius: 8px; }\n`
+        );
     }
 
     function apps() {

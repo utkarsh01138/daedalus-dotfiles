@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
@@ -8,12 +9,14 @@ import qs
 import qs.components
 import qs.settings
 
-// Profile 4: glass — Spotlight Search (macOS / visionOS liquid frosted acrylic).
+// Profile 4: glass — Spotlight Search (macOS Sequoia frosted iridescent glass).
 // Supports Applications, Commands (> cmd), Window Switcher, and Math/Conversions (qalc).
-PanelWindow {
+// Separate unblurred fullscreen scrim + tightly bounded blurred glass-launcher card.
+Scope {
     id: root
 
     property bool open: false
+    readonly property bool visible: t > 0
     property string query: input.text
     property int sel: 0
     property string calcResult: ""
@@ -51,14 +54,6 @@ PanelWindow {
         showTabs = false;
     }
 
-    visible: t > 0
-    anchors { left: true; right: true; top: true; bottom: true }
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "glass-launcher"
-
     // Entrance animation curve (macosSpring, 0.16, 1, 0.3, 1)
     property real t: open ? 1 : 0
     Behavior on t { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
@@ -91,16 +86,35 @@ PanelWindow {
         function onValuesChanged() { appsT.restart(); }
     }
 
+    // Focus timer after releasing Exclusive keyboard focus
+    Timer {
+        id: focusT
+        property string addr: ""
+        interval: 90
+        onTriggered: {
+            if (!addr) return;
+            const hex = addr.startsWith("0x") ? addr : ("0x" + addr);
+            Hyprland.dispatch(`hl.dsp.focus({ window = "address:${hex}" })`);
+            addr = "";
+        }
+    }
+
     // Active Hyprland Toplevels
     readonly property var winItems: Hyprland.toplevels.values.map(w => ({
         id: "win-" + (w.address ?? ""),
-        name: w.title || (w.lastIpcObject?.class ?? "Window"),
-        generic: w.lastIpcObject?.class ?? "",
-        desc: `Workspace ${w.workspace?.name ?? ""}`,
-        src: root.icon(w.lastIpcObject?.class?.toLowerCase()),
-        extra: `${w.title} ${w.lastIpcObject?.class}`.toLowerCase(),
+        name: w.title || ((w.lastIpcObject && w.lastIpcObject.class) ? w.lastIpcObject.class : "Window"),
+        generic: (w.lastIpcObject && w.lastIpcObject.class) ? w.lastIpcObject.class : "",
+        desc: `Workspace ${(w.workspace && w.workspace.name) ? w.workspace.name : ""}`,
+        src: root.icon((w.lastIpcObject && w.lastIpcObject.class) ? w.lastIpcObject.class.toLowerCase() : ""),
+        extra: `${w.title} ${(w.lastIpcObject && w.lastIpcObject.class) ? w.lastIpcObject.class : ""}`.toLowerCase(),
         kind: "win",
-        run: () => Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${w.address}" })`)
+        run: () => {
+            const rawAddr = String(w.address || (w.lastIpcObject ? w.lastIpcObject.address : "") || "");
+            if (rawAddr) {
+                focusT.addr = rawAddr;
+                focusT.restart();
+            }
+        }
     }))
 
     // Subsequence and keyword matching
@@ -251,144 +265,79 @@ PanelWindow {
         }
     }
 
-    // Dark scrim dimming the desktop (35% opacity)
-    Rectangle {
-        id: scrim
-        anchors.fill: parent
-        color: "#000000"
-        opacity: 0.35 * root.t
+    // Unblurred backdrop scrim on Top layer (leaves top 44px bar interactive, strictly below Overlay Spotlight win)
+    PanelWindow {
+        id: scrimWin
         visible: root.t > 0
-        MouseArea {
+        anchors { left: true; right: true; top: true; bottom: true }
+        margins.top: 44
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.namespace: "glass-scrim"
+
+        Rectangle {
             anchors.fill: parent
-            onClicked: root.close()
-        }
-    }
-
-    // =========================================================================
-    // Apple Intelligence Prismatic Liquid Border Glow
-    // Continuous multi-color rotating chromatic iridescent refraction spectrum
-    // =========================================================================
-    Item {
-        id: appleIntelligenceGlow
-        anchors.centerIn: panel
-        width: panel.width + 4
-        height: panel.height + 4
-        opacity: root.t
-        visible: root.t > 0
-        z: panel.z - 1
-
-        property real rotAngle: 0
-        NumberAnimation on rotAngle {
-            running: root.t > 0
-            loops: Animation.Infinite
-            from: 0
-            to: 360
-            duration: 4500
-        }
-
-        // 1. Ambient Breathing Iridescent Aura Halo
-        Shape {
-            id: ambientHalo
-            anchors.centerIn: parent
-            width: parent.width + 24
-            height: parent.height + 24
-            opacity: 0.55
-
-            SequentialAnimation on opacity {
-                running: root.t > 0
-                loops: Animation.Infinite
-                NumberAnimation { from: 0.40; to: 0.70; duration: 2200; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 0.70; to: 0.40; duration: 2200; easing.type: Easing.InOutSine }
-            }
-
-            ShapePath {
-                strokeWidth: 6
-                strokeColor: "transparent"
-                strokeGradient: ConicalGradient {
-                    centerX: ambientHalo.width / 2
-                    centerY: ambientHalo.height / 2
-                    angle: appleIntelligenceGlow.rotAngle
-                    GradientStop { position: 0.00; color: "#00F5D4" }
-                    GradientStop { position: 0.16; color: "#7209B7" }
-                    GradientStop { position: 0.33; color: "#F72585" }
-                    GradientStop { position: 0.50; color: "#FF9E00" }
-                    GradientStop { position: 0.67; color: "#06D6A0" }
-                    GradientStop { position: 0.83; color: "#4CC9F0" }
-                    GradientStop { position: 1.00; color: "#00F5D4" }
-                }
-                PathRectangle {
-                    x: 3; y: 3; width: ambientHalo.width - 6; height: ambientHalo.height - 6; radius: 28
-                }
-            }
-        }
-
-        // 2. Razor-Sharp 2.5px Iridescent Refraction Hairline (hugging squircle edge)
-        Shape {
-            id: prismHairline
-            anchors.fill: parent
-
-            ShapePath {
-                strokeWidth: 2.5
-                strokeColor: "transparent"
-                strokeGradient: ConicalGradient {
-                    centerX: prismHairline.width / 2
-                    centerY: prismHairline.height / 2
-                    angle: appleIntelligenceGlow.rotAngle
-                    GradientStop { position: 0.00; color: "#70C0D0" }
-                    GradientStop { position: 0.14; color: "#B48EAD" }
-                    GradientStop { position: 0.28; color: "#F72585" }
-                    GradientStop { position: 0.42; color: "#D08770" }
-                    GradientStop { position: 0.57; color: "#EBCB8B" }
-                    GradientStop { position: 0.71; color: "#A3BE8C" }
-                    GradientStop { position: 0.85; color: "#88C0D0" }
-                    GradientStop { position: 1.00; color: "#70C0D0" }
-                }
-                PathRectangle {
-                    x: 1; y: 1; width: prismHairline.width - 2; height: prismHairline.height - 2; radius: 22
-                }
+            color: "#000000"
+            opacity: 0.32 * root.t
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.close()
             }
         }
     }
 
-    // Spotlight floating frosted acrylic panel (Minimalist macOS Sequoia architecture)
+    // Tightly bounded Spotlight Glass Window on Overlay layer (always strictly above scrimWin!)
+    PanelWindow {
+        id: win
+        visible: root.t > 0
+        anchors.top: true
+        margins.top: Math.round((win.screen ? win.screen.height : 1080) * 0.16)
+        implicitWidth: 640
+        implicitHeight: 500
+        mask: Region { item: panel }
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.namespace: "glass-launcher"
+
+    // Spotlight floating Smoked Charcoal acrylic glass panel
     Rectangle {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(parent.height * 0.16 + 16 * (1 - root.t))
-        width: 680
+        y: Math.round((1.0 - root.t) * 14)
+        width: 640
         height: {
-            if (!root.hasContent) return 68;
+            if (!root.hasContent) return 60;
             const tabH = root.showTabs ? 42 : 0;
             const listH = root.results.length === 0 ? 76 : Math.min(6, root.results.length) * 52;
             const footerH = root.results.length > 0 ? 36 : 0;
-            return 68 + tabH + listH + footerH + (root.results.length > 0 ? 8 : 0);
+            return 60 + tabH + listH + footerH + (root.results.length > 0 ? 8 : 0);
         }
-        radius: 20
-        color: Theme.s1
+        radius: 18
+        color: Theme.light ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, 0.78) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, 0.66)
         border.width: 1
-        border.color: Theme.s3
+        border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(255, 255, 255, 0.16)
         opacity: root.t
         clip: true
 
-        Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+        Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.16, 1.0, 0.3, 1.0] } }
+        Behavior on color { ColorAnimation { duration: 180 } }
 
-        // Top specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 6
-            height: 1
-            color: Theme.specular
-            opacity: 0.8
-            radius: 20
+        SpecularGlow {
+            glowRadius: 110
+            maxOpacity: Theme.light ? 0.14 : 0.22
         }
 
         Column {
             anchors.fill: parent
 
-            // 1. Search Bar Header (68px)
+            // 1. Search Bar Header (60px)
             Item {
                 width: parent.width
-                height: 68
+                height: 60
 
                 Row {
                     anchors { left: parent.left; leftMargin: 20; right: escHint.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
@@ -419,14 +368,14 @@ PanelWindow {
                             spacing: 5
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: root.modeLabels[root.mode]?.icon || ""
+                                text: root.modeLabels[root.mode] ? root.modeLabels[root.mode].icon : ""
                                 font.family: Theme.nf
                                 font.pixelSize: 11
                                 color: Theme.cyan
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: root.modeLabels[root.mode]?.label || ""
+                                text: root.modeLabels[root.mode] ? root.modeLabels[root.mode].label : ""
                                 font.family: Theme.ui
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
@@ -671,15 +620,6 @@ PanelWindow {
                         border.color: Theme.s3
                         clip: true
 
-                        // Top specular catch on selected item
-                        Rectangle {
-                            visible: root.sel === itemCard.index
-                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
-                            height: 1
-                            color: Theme.specular
-                            opacity: 0.6
-                        }
-
                         Item {
                             anchors { fill: parent; leftMargin: 12; rightMargin: 14 }
 
@@ -874,5 +814,6 @@ PanelWindow {
                 }
             }
         }
+    }
     }
 }

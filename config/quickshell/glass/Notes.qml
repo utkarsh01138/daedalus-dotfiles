@@ -22,10 +22,10 @@ Singleton {
         imageSupported: true
         keepOnReload: false
         onNotification: n => {
-            n.tracked = true;
             const now = Date.now();
             const key = `${n.appName || ""}:${n.summary || ""}:${n.body || ""}`;
             if (root.recentKeys && root.recentKeys[key] && (now - root.recentKeys[key] < 3500)) return;
+            n.tracked = true;
             root.recentKeys = Object.assign({}, root.recentKeys, { [key]: now });
             root.times = Object.assign({}, root.times, { [n.id]: now });
             if (!Theme.state.dnd || n.urgency === NotificationUrgency.Critical) root.arrived(n);

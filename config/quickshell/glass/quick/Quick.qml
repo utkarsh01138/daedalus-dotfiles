@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Hyprland
 import Quickshell.Networking
 import Quickshell.Services.Notifications
 import Quickshell.Services.Pipewire
@@ -11,10 +12,9 @@ import qs.components
 import qs.settings
 import qs.services
 
-// Profile 4: glass — Control Center (macOS / visionOS modular acrylic tiles).
-// Floating compact card anchored at top-right without desktop-dimming scrim.
-// Features prominent Wi-Fi & Bluetooth tiles, Focus, Caffeine, Display & Sound sliders, Media card.
-PanelWindow {
+// Profile 4: glass — macOS Sequoia / Tahoe Control Center (Smoked Charcoal / Milk Frosted Glass).
+// Uses separate unblurred fullscreen scrim + tightly bounded native Hyprland blurred panel.
+Scope {
     id: root
 
     signal powerRequested
@@ -22,8 +22,12 @@ PanelWindow {
 
     property bool open: false
     property bool peeked: false
-    function toggle() { peeked = false; open = !open; }
-    function close() { open = false; pick = ""; }
+    property bool editing: false
+    property string pick: "" // "wifi" | "bt" | "anemoi" | ""
+    readonly property bool visible: t > 0
+
+    function toggle() { peeked = false; if (open) close(); else open = true; }
+    function close() { open = false; pick = ""; editing = false; }
     function pin() { peeked = false; }
     function peek() {
         if (open) return;
@@ -31,684 +35,1211 @@ PanelWindow {
         open = true;
     }
     function openWith(k) {
+        editing = false;
+        if (open && pick === k) {
+            close();
+            return;
+        }
         pick = k;
         open = true;
     }
 
-    property string pick: "" // "wifi" | "bt" | ""
-
     property real t: open ? 1 : 0
-    Behavior on t { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
-
-    visible: t > 0
-    anchors { left: true; right: true; top: true; bottom: true }
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open && !peeked ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    WlrLayershell.namespace: "glass-quick"
+    Behavior on t { NumberAnimation { duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.16, 1.0, 0.3, 1.0] } }
 
     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
-    readonly property var net: wifi?.networks.values.find(n => n.connected) ?? null
+    readonly property var net: (wifi && wifi.networks) ? wifi.networks.values.find(n => n.connected) : null
     readonly property var bt: Bluetooth.defaultAdapter
     readonly property var btDev: Bluetooth.devices.values.find(d => d.connected) ?? null
 
-    // Click masking: background scrim intercepts clicks when open, 100% pass-through when closed
-    mask: Region {
-        item: (root.open || root.t > 0) ? scrim : null
+    // Shared translucent glass surface tokens
+    readonly property real panelAlpha: Math.max(0.48, Math.min(0.95, Theme.state.quickOpacity !== undefined ? Theme.state.quickOpacity : 0.64))
+    readonly property color panelBg: Theme.light
+        ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, Math.min(0.90, panelAlpha + 0.08))
+        : Qt.rgba(20 / 255, 22 / 255, 28 / 255, panelAlpha)
+    readonly property color cardBg: Theme.light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(255, 255, 255, 0.08)
+    readonly property color cardActiveBg: Theme.light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(255, 255, 255, 0.14)
+    readonly property color cardBorder: Theme.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(255, 255, 255, 0.16)
+    readonly property color subText: Theme.light ? Qt.rgba(17 / 255, 24 / 255, 39 / 255, 0.62) : Qt.rgba(255, 255, 255, 0.65)
+    readonly property color iconCircleOff: Theme.light ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(255, 255, 255, 0.13)
+
+    readonly property var squircleOpts: [
+        { id: "night",   label: "Night Light",     icon: "\u{F0599}" },
+        { id: "mission", label: "Mission Control", icon: "\u{F0379}" },
+        { id: "shot",    label: "Screenshot",      icon: "\u{F0100}" },
+        { id: "note",    label: "Quick Note",      icon: "\u{F02D}"  },
+        { id: "anemoi",  label: "Atmosphere",      icon: "\u{F0598}" },
+        { id: "lock",    label: "Lock Screen",     icon: "\u{F033E}" },
+        { id: "wall",    label: "Wallpapers",      icon: "\u{F03E0}" }
+    ]
+
+    function squircleActive(id) {
+        if (id === "night") return Sys.night;
+        if (id === "anemoi") return !!Theme.state.anemoi;
+        return false;
     }
 
-    // Scrim darkens the screen when control center is open (same 35% black as Deck.qml)
-    Rectangle {
-        id: scrim
-        anchors.fill: parent
-        color: "#000000"
-        opacity: 0.35 * root.t
-        visible: root.t > 0
-        MouseArea {
+    function squircleIcon(id) {
+        const hit = squircleOpts.find(o => o.id === id);
+        return hit ? hit.icon : "\u{F0599}";
+    }
+
+    function squircleLabel(id) {
+        const hit = squircleOpts.find(o => o.id === id);
+        return hit ? hit.label : id;
+    }
+
+    function squircleColor(id) {
+        if (id === "night" && Sys.night) return "#FF9F0A";
+        if (id === "anemoi" && Theme.state.anemoi) return Theme.cyan;
+        return Theme.fg;
+    }
+
+    function runSquircle(id) {
+        if (id === "night") {
+            Sys.toggleNight();
+        } else if (id === "anemoi") {
+            Theme.state.anemoi = !Theme.state.anemoi;
+        } else if (id === "mission") {
+            root.close();
+            Hyprland.dispatch('hl.dsp.global("shell:mission")');
+        } else if (id === "shot") {
+            root.close();
+            Hyprland.dispatch('hl.dsp.global("shell:shot")');
+        } else if (id === "note") {
+            root.close();
+            Hyprland.dispatch('hl.dsp.global("shell:quickNote")');
+        } else if (id === "lock") {
+            root.close();
+            Quickshell.execDetached(["rice", "lock"]);
+        } else if (id === "wall") {
+            root.close();
+            Hyprland.dispatch('hl.dsp.global("shell:wall")');
+        }
+    }
+
+    function cycleSquircle(slot) {
+        const cur = slot === 1 ? (Theme.state.ccSquircle1 || "night") : (Theme.state.ccSquircle2 || "mission");
+        const idx = squircleOpts.findIndex(o => o.id === cur);
+        const next = squircleOpts[(idx + 1) % squircleOpts.length].id;
+        if (slot === 1) Theme.state.ccSquircle1 = next;
+        else Theme.state.ccSquircle2 = next;
+    }
+
+    // Crisp Apple SF-Symbol-inspired custom vector glyph component for Control Center
+    component CcGlyph: Item {
+        id: g
+        property string kind: "dark" // "dark" | "moon" | "night" | "mission" | "airplay"
+        property color col: "#FFFFFF"
+        width: 18
+        height: 18
+        onColChanged: cvs.requestPaint()
+        onKindChanged: cvs.requestPaint()
+
+        Canvas {
+            id: cvs
             anchors.fill: parent
-            onClicked: root.close()
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                ctx.strokeStyle = g.col;
+                ctx.fillStyle = g.col;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+
+                const w = width, h = height, cx = w / 2, cy = h / 2;
+
+                if (g.kind === "dark") {
+                    // Half-filled contrast circle (Apple Dark Mode symbol)
+                    const r = 6.8;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, Math.PI * 0.5, Math.PI * 1.5);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (g.kind === "moon") {
+                    // Apple Focus crescent moon
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalCompositeOperation = "destination-out";
+                    ctx.beginPath();
+                    ctx.arc(cx + 3.4, cy - 2.6, 5.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalCompositeOperation = "source-over";
+                } else if (g.kind === "night") {
+                    // Apple Night Shift sun-crescent / warm sun rays
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+                    ctx.fill();
+                    for (let i = 0; i < 8; i++) {
+                        const a = i * Math.PI / 4;
+                        ctx.beginPath();
+                        ctx.moveTo(cx + Math.cos(a) * 5.6, cy + Math.sin(a) * 5.6);
+                        ctx.lineTo(cx + Math.cos(a) * 7.6, cy + Math.sin(a) * 7.6);
+                        ctx.stroke();
+                    }
+                } else if (g.kind === "mission") {
+                    // Overlapping screens (Mission Control / Display arrangement)
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.roundedRect(2, 2.5, 10, 8.5, 2, 2);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.roundedRect(6, 7, 10, 8.5, 2, 2);
+                    ctx.stroke();
+                } else if (g.kind === "airplay") {
+                    // AirPlay audio waves + triangle
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy + 1, 6.4, Math.PI * 0.82, Math.PI * 2.18);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy + 1, 3.5, Math.PI * 0.85, Math.PI * 2.15);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy + 2);
+                    ctx.lineTo(cx - 3.6, cy + 6.8);
+                    ctx.lineTo(cx + 3.6, cy + 6.8);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
         }
     }
 
-    // Floating Control Center Panel
-    Rectangle {
-        id: panel
-        anchors {
-            right: parent.right
-            rightMargin: 12
-            top: parent.top
-            topMargin: 46
-        }
-        width: 350
-        height: Math.min(parent.height - 60, col.height + 28)
-        radius: 20
-        color: Theme.s1
-        border.width: 1
-        border.color: Theme.s3
-        opacity: root.t
-        clip: true
+    // 1. Unblurred Backdrop Scrim on Top Layer (leaves top 44px bar interactive, strictly below Overlay win)
+    PanelWindow {
+        id: scrimWin
+        visible: root.t > 0
+        anchors { left: true; right: true; top: true; bottom: true }
+        margins.top: 44
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.namespace: "glass-scrim"
 
-        // Top specular hairline
         Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 6
-            height: 1
-            color: Theme.specular
-            opacity: 0.8
-            radius: 20
+            anchors.fill: parent
+            color: "#000000"
+            opacity: 0.30 * root.t
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.close()
+            }
         }
+    }
 
-        // Dynamic Specular Glow across the panel
-        SpecularGlow {
-            glowRadius: 130
-            maxOpacity: 0.55
+    // 2. Tightly Bounded Control Center Window on Overlay Layer (always strictly above scrimWin!)
+    PanelWindow {
+        id: win
+        visible: root.t > 0
+        anchors { top: true; right: true }
+        margins {
+            top: 46
+            right: 12
         }
+        implicitWidth: 356
+        implicitHeight: Math.max(460, (win.screen ? win.screen.height : 1080) - 52)
+        mask: Region { item: panel }
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: root.open && !root.peeked ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.namespace: "glass-quick"
 
-        Flickable {
-            id: flick
-            anchors { fill: parent; margins: 14 }
-            contentHeight: col.height
+        // Floating Control Center Card
+        Rectangle {
+            id: panel
+            y: Math.round((1.0 - root.t) * (-10))
+            width: 356
+            height: Math.min((win.screen ? win.screen.height : 1080) - 64, (root.editing ? editCol.height : col.height) + 28)
+            radius: 26
+            color: root.panelBg
+            border.width: 1
+            border.color: root.cardBorder
+            opacity: root.t
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
 
-            Column {
-                id: col
-                width: parent.width
-                spacing: 10
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.16, 1.0, 0.3, 1.0] } }
+            Behavior on color { ColorAnimation { duration: 180 } }
 
-                // Top Header: Title & Quick Utilities
-                Item {
-                    width: parent.width
-                    height: 24
+            // Subtle dynamic specular cursor glow
+            SpecularGlow {
+                glowRadius: 130
+                maxOpacity: Theme.light ? 0.16 : 0.24
+            }
 
-                    Text {
-                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                        text: "Control Center"
-                        font.family: Theme.ui
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        color: Theme.fg
-                    }
+            // =================================================================
+            // VIEW 1: STANDARD CONTROL CENTER GRID
+            // =================================================================
+            Flickable {
+                id: flick
+                visible: !root.editing
+                anchors { fill: parent; margins: 14 }
+                contentHeight: col.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
+                Column {
+                    id: col
+                    width: parent.width // 328px
+                    spacing: 10
+
+                    // =========================================================
+                    // SECTION 1: TOP 2-COLUMN GRID
+                    // =========================================================
                     Row {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        spacing: 8
+                        width: parent.width
+                        spacing: 10
 
-                        // Night Light / Blue Light Toggle
-                        Rectangle {
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: Sys.night ? Theme.cyan : Qt.rgba(1, 1, 1, 0.10)
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\u{F0599}"
-                                font.family: Theme.nf
-                                font.pixelSize: 11
-                                color: Sys.night ? "#0D1017" : Theme.fg
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Sys.toggleNight()
-                            }
-                        }
+                        // LEFT COLUMN (Wi-Fi, Bluetooth, Caffeine)
+                        Column {
+                            width: 159
+                            spacing: 8
 
-                        // Settings Icon
-                        Rectangle {
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: hovSet.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.10)
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\u{F0493}"
-                                font.family: Theme.nf
-                                font.pixelSize: 11
-                                color: Theme.fg
+                            // 1. Wi-Fi Capsule
+                            Rectangle {
+                                width: parent.width
+                                height: 48
+                                radius: 24
+                                color: Networking.wifiEnabled ? root.cardActiveBg : root.cardBg
+                                border.width: 1
+                                border.color: root.cardBorder
+                                clip: true
+
+                                Row {
+                                    anchors { fill: parent; margins: 6; leftMargin: 7 }
+                                    spacing: 9
+
+                                    Rectangle {
+                                        width: 34
+                                        height: 34
+                                        radius: 17
+                                        color: Networking.wifiEnabled ? "#FFFFFF" : root.iconCircleOff
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: Networking.wifiEnabled ? "\u{F05A9}" : "\u{F05AA}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 15
+                                            color: Networking.wifiEnabled ? "#007AFF" : Theme.fg
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 34 - 9
+                                        spacing: 1
+
+                                        Text {
+                                            text: "Wi-Fi"
+                                            font.family: Theme.ui
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: Theme.fg
+                                        }
+                                        Text {
+                                            width: parent.width
+                                            text: !Networking.wifiEnabled ? "Off" : (root.net ? root.net.name : "On")
+                                            font.family: Theme.ui
+                                            font.pixelSize: 10
+                                            color: root.subText
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 45
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.pin();
+                                        root.pick = (root.pick === "wifi" ? "" : "wifi");
+                                    }
+                                }
                             }
-                            MouseArea {
-                                id: hovSet
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.close();
-                                    root.settingsRequested();
+
+                            // 2. Bluetooth Capsule
+                            Rectangle {
+                                width: parent.width
+                                height: 48
+                                radius: 24
+                                color: (root.bt && root.bt.enabled) ? root.cardActiveBg : root.cardBg
+                                border.width: 1
+                                border.color: root.cardBorder
+                                clip: true
+
+                                Row {
+                                    anchors { fill: parent; margins: 6; leftMargin: 7 }
+                                    spacing: 9
+
+                                    Rectangle {
+                                        width: 34
+                                        height: 34
+                                        radius: 17
+                                        color: (root.bt && root.bt.enabled) ? "#FFFFFF" : root.iconCircleOff
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: (root.bt && root.bt.enabled) ? "\u{F00AF}" : "\u{F00B2}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 15
+                                            color: (root.bt && root.bt.enabled) ? "#007AFF" : Theme.fg
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: if (root.bt) root.bt.enabled = !root.bt.enabled
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 34 - 9
+                                        spacing: 1
+
+                                        Text {
+                                            text: "Bluetooth"
+                                            font.family: Theme.ui
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: Theme.fg
+                                        }
+                                        Text {
+                                            width: parent.width
+                                            text: !(root.bt && root.bt.enabled) ? "Off" : (root.btDev ? root.btDev.name : "On")
+                                            font.family: Theme.ui
+                                            font.pixelSize: 10
+                                            color: root.subText
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 45
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.pin();
+                                        root.pick = (root.pick === "bt" ? "" : "bt");
+                                    }
+                                }
+                            }
+
+                            // 3. Caffeine Capsule
+                            Rectangle {
+                                visible: Theme.state.ccShowCaffeine !== false
+                                width: parent.width
+                                height: 48
+                                radius: 24
+                                color: Sys.caffeine ? root.cardActiveBg : root.cardBg
+                                border.width: 1
+                                border.color: root.cardBorder
+                                clip: true
+
+                                Row {
+                                    anchors { fill: parent; margins: 6; leftMargin: 7 }
+                                    spacing: 9
+
+                                    Rectangle {
+                                        width: 34
+                                        height: 34
+                                        radius: 17
+                                        color: Sys.caffeine ? "#FFFFFF" : root.iconCircleOff
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "\u{F0F4}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 15
+                                            color: Sys.caffeine ? "#FF9500" : Theme.fg
+                                        }
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 34 - 9
+                                        spacing: 1
+
+                                        Text {
+                                            text: "Caffeine"
+                                            font.family: Theme.ui
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            color: Theme.fg
+                                        }
+                                        Text {
+                                            text: Sys.caffeine ? "Active" : "Off"
+                                            font.family: Theme.ui
+                                            font.pixelSize: 10
+                                            color: root.subText
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Sys.toggleCaffeine()
                                 }
                             }
                         }
 
-                        // Power Menu Icon
-                        Rectangle {
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: hovPwr.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.10)
-                            Text {
-                                anchors.centerIn: parent
-                                text: "\u{F0425}"
-                                font.family: Theme.nf
-                                font.pixelSize: 11
-                                color: Theme.fg
+                        // RIGHT COLUMN (Now Playing Card + 2 Customizable Squircles)
+                        Column {
+                            width: 159
+                            spacing: 8
+
+                            // Now Playing Card (clean borderless macOS transport glyphs)
+                            Rectangle {
+                                visible: Theme.state.ccShowMedia !== false
+                                width: parent.width
+                                height: 104
+                                radius: 20
+                                color: root.cardBg
+                                border.width: 1
+                                border.color: root.cardBorder
+                                clip: true
+
+                                Column {
+                                    anchors { fill: parent; margins: 11 }
+                                    spacing: 8
+
+                                    Row {
+                                        width: parent.width
+                                        spacing: 8
+
+                                        Rectangle {
+                                            width: 38
+                                            height: 38
+                                            radius: 8
+                                            color: root.iconCircleOff
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: (Media.player && Media.player.trackArtUrl) ? Media.player.trackArtUrl : ""
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: !!(Media.player && Media.player.trackArtUrl)
+                                            }
+                                            Text {
+                                                anchors.centerIn: parent
+                                                visible: !(Media.player && Media.player.trackArtUrl)
+                                                text: "\u{F0022}"
+                                                font.family: Theme.nf
+                                                font.pixelSize: 16
+                                                color: Theme.mute
+                                            }
+                                        }
+
+                                        Column {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 38 - 8
+                                            spacing: 1
+
+                                            Text {
+                                                width: parent.width
+                                                text: (Media.player && Media.player.trackTitle) ? Media.player.trackTitle : "Not Playing"
+                                                font.family: Theme.ui
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                color: Theme.fg
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                width: parent.width
+                                                text: (Media.player && Media.player.trackArtist) ? Media.player.trackArtist : "Quiet Session"
+                                                font.family: Theme.ui
+                                                font.pixelSize: 10
+                                                color: root.subText
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    // Clean macOS borderless transport glyphs
+                                    Row {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        spacing: 22
+
+                                        Text {
+                                            text: "\u{F048}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 14
+                                            color: Theme.fg
+                                            opacity: hovMPrev.containsMouse ? 1.0 : 0.78
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            MouseArea {
+                                                id: hovMPrev
+                                                anchors.fill: parent
+                                                anchors.margins: -6
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: { if (Media.player) Media.player.previous(); }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: Media.playing ? "\u{F04C}" : "\u{F04B}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 16
+                                            color: Theme.fg
+                                            opacity: hovMPlay.containsMouse ? 1.0 : 0.95
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            MouseArea {
+                                                id: hovMPlay
+                                                anchors.fill: parent
+                                                anchors.margins: -6
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: { if (Media.player) Media.player.playPause(); }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "\u{F051}"
+                                            font.family: Theme.nf
+                                            font.pixelSize: 14
+                                            color: Theme.fg
+                                            opacity: hovMNext.containsMouse ? 1.0 : 0.78
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            MouseArea {
+                                                id: hovMNext
+                                                anchors.fill: parent
+                                                anchors.margins: -6
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: { if (Media.player) Media.player.next(); }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            MouseArea {
-                                id: hovPwr
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.close();
-                                    root.powerRequested();
+
+                            // 2 Customizable Squircle Buttons (default: Night Light & Mission Control)
+                            Row {
+                                width: parent.width
+                                spacing: 8
+
+                                // Squircle 1
+                                Rectangle {
+                                    readonly property string actId: Theme.state.ccSquircle1 || "night"
+                                    readonly property bool actOn: root.squircleActive(actId)
+                                    width: (parent.width - 8) / 2
+                                    height: 48
+                                    radius: 16
+                                    color: actOn ? root.cardActiveBg : (hovSq1.containsMouse ? root.cardActiveBg : root.cardBg)
+                                    border.width: 1
+                                    border.color: actOn ? root.squircleColor(actId) : root.cardBorder
+
+                                    CcGlyph {
+                                        visible: parent.actId === "night" || parent.actId === "mission"
+                                        anchors.centerIn: parent
+                                        kind: parent.actId
+                                        col: root.squircleColor(parent.actId)
+                                    }
+                                    Text {
+                                        visible: parent.actId !== "night" && parent.actId !== "mission"
+                                        anchors.centerIn: parent
+                                        text: root.squircleIcon(parent.actId)
+                                        font.family: Theme.nf
+                                        font.pixelSize: 17
+                                        color: root.squircleColor(parent.actId)
+                                    }
+
+                                    MouseArea {
+                                        id: hovSq1
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.runSquircle(parent.actId)
+                                    }
+                                }
+
+                                // Squircle 2
+                                Rectangle {
+                                    readonly property string actId: Theme.state.ccSquircle2 || "mission"
+                                    readonly property bool actOn: root.squircleActive(actId)
+                                    width: (parent.width - 8) / 2
+                                    height: 48
+                                    radius: 16
+                                    color: actOn ? root.cardActiveBg : (hovSq2.containsMouse ? root.cardActiveBg : root.cardBg)
+                                    border.width: 1
+                                    border.color: actOn ? root.squircleColor(actId) : root.cardBorder
+
+                                    CcGlyph {
+                                        visible: parent.actId === "night" || parent.actId === "mission"
+                                        anchors.centerIn: parent
+                                        kind: parent.actId
+                                        col: root.squircleColor(parent.actId)
+                                    }
+                                    Text {
+                                        visible: parent.actId !== "night" && parent.actId !== "mission"
+                                        anchors.centerIn: parent
+                                        text: root.squircleIcon(parent.actId)
+                                        font.family: Theme.nf
+                                        font.pixelSize: 17
+                                        color: root.squircleColor(parent.actId)
+                                    }
+
+                                    MouseArea {
+                                        id: hovSq2
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.runSquircle(parent.actId)
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Wi-Fi Primary Capsule Tile
-                Rectangle {
-                    width: parent.width
-                    height: 52
-                    radius: 16
-                    color: root.pick === "wifi" ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.16) : Theme.s2
-                    border.width: 1
-                    border.color: root.pick === "wifi" ? Theme.cyan : Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
-
-                    SpecularGlow { glowRadius: 80; maxOpacity: 0.6 }
-
-                    Row {
-                        anchors { fill: parent; margins: 8 }
-                        spacing: 10
-
-                        // Wi-Fi Round Power Toggle
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 36
-                            height: 36
-                            radius: 18
-                            color: Networking.wifiEnabled ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: Networking.wifiEnabled ? "\u{F05A9}" : "\u{F05AA}"
-                                font.family: Theme.nf
-                                font.pixelSize: 15
-                                color: Networking.wifiEnabled ? "#0D1017" : Theme.fg
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
-                            }
-                        }
-
-                        // Wi-Fi Status Information
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 36 - 32 - 20
-                            spacing: 1
-
-                            Text {
-                                text: "Wi-Fi"
-                                font.family: Theme.ui
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                color: Theme.fg
-                            }
-                            Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: !Networking.wifiEnabled ? "Off" : (root.net?.name ?? "Disconnected")
-                                font.family: Theme.ui
-                                font.pixelSize: 11
-                                color: Networking.wifiEnabled && root.net ? Theme.cyan : Theme.sub
-                            }
-                        }
-
-                        // Expand Chevron Button
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 32
-                            height: 32
-                            radius: 16
-                            color: hovWifiExp.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.pick === "wifi" ? "\u{F0140}" : "\u{F0142}"
-                                font.family: Theme.nf
-                                font.pixelSize: 13
-                                color: Theme.fg
-                            }
-
-                            MouseArea {
-                                id: hovWifiExp
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.pick = (root.pick === "wifi" ? "" : "wifi")
-                            }
-                        }
+                    // Expandable Inline Sub-Menu Picker (Wi-Fi / Bluetooth)
+                    Picker {
+                        width: parent.width
+                        kind: root.pick
+                        onTouched: root.pin()
                     }
-                }
 
-                // Bluetooth Primary Capsule Tile
-                Rectangle {
-                    width: parent.width
-                    height: 52
-                    radius: 16
-                    color: root.pick === "bt" ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.16) : Theme.s2
-                    border.width: 1
-                    border.color: root.pick === "bt" ? Theme.cyan : Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
-
-                    SpecularGlow { glowRadius: 80; maxOpacity: 0.6 }
-
-                    Row {
-                        anchors { fill: parent; margins: 8 }
-                        spacing: 10
-
-                        // Bluetooth Round Power Toggle
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 36
-                            height: 36
-                            radius: 18
-                            color: root.bt?.enabled ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.bt?.enabled ? "\u{F00AF}" : "\u{F00B2}"
-                                font.family: Theme.nf
-                                font.pixelSize: 15
-                                color: root.bt?.enabled ? "#0D1017" : Theme.fg
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.bt) root.bt.enabled = !root.bt.enabled
-                            }
-                        }
-
-                        // Bluetooth Status Information
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 36 - 32 - 20
-                            spacing: 1
-
-                            Text {
-                                text: "Bluetooth"
-                                font.family: Theme.ui
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                color: Theme.fg
-                            }
-                            Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: !root.bt?.enabled ? "Off" : (root.btDev?.name ?? "On")
-                                font.family: Theme.ui
-                                font.pixelSize: 11
-                                color: root.bt?.enabled && root.btDev ? Theme.cyan : Theme.sub
-                            }
-                        }
-
-                        // Expand Chevron Button
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 32
-                            height: 32
-                            radius: 16
-                            color: hovBtExp.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.pick === "bt" ? "\u{F0140}" : "\u{F0142}"
-                                font.family: Theme.nf
-                                font.pixelSize: 13
-                                color: Theme.fg
-                            }
-
-                            MouseArea {
-                                id: hovBtExp
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.pick = (root.pick === "bt" ? "" : "bt")
-                            }
-                        }
-                    }
-                }
-
-                // 2-Column Row: Focus / DND + Caffeine
-                Row {
-                    width: parent.width
-                    spacing: 8
-
-                    // Do Not Disturb / Focus Card
+                    // Optional Atmosphere / Anemoi Capsule (enabled in Edit Controls)
                     Rectangle {
-                        width: (parent.width - 8) / 2
-                        height: 54
-                        radius: 16
-                        color: Theme.state.dnd ? Theme.lavender : Theme.s2
+                        visible: Theme.state.ccShowAnemoi === true
+                        width: parent.width
+                        height: 48
+                        radius: 24
+                        color: Theme.state.anemoi ? root.cardActiveBg : root.cardBg
                         border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.10)
+                        border.color: root.cardBorder
                         clip: true
 
-                        SpecularGlow { glowRadius: 70; maxOpacity: 0.6 }
-
                         Row {
-                            anchors.centerIn: parent
-                            spacing: 8
+                            anchors { fill: parent; margins: 6; leftMargin: 7 }
+                            spacing: 9
+
                             Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 14
-                                color: Theme.state.dnd ? "#0D1017" : Qt.rgba(1, 1, 1, 0.12)
+                                width: 34
+                                height: 34
+                                radius: 17
+                                color: Theme.state.anemoi ? "#FFFFFF" : root.iconCircleOff
+                                anchors.verticalCenter: parent.verticalCenter
+
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "\u{F0060}"
+                                    text: "\u{F0598}"
                                     font.family: Theme.nf
-                                    font.pixelSize: 12
-                                    color: Theme.state.dnd ? Theme.lavender : Theme.fg
+                                    font.pixelSize: 15
+                                    color: Theme.state.anemoi ? Theme.cyan : Theme.fg
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Theme.state.anemoi = !Theme.state.anemoi
                                 }
                             }
+
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 34 - 40
+                                spacing: 1
+
                                 Text {
-                                    text: "Focus"
+                                    text: "Atmosphere"
                                     font.family: Theme.ui
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
-                                    color: Theme.state.dnd ? "#0D1017" : Theme.fg
+                                    color: Theme.fg
                                 }
                                 Text {
-                                    text: Theme.state.dnd ? "Active" : "Off"
+                                    text: Theme.state.anemoi ? (Theme.state.anemoiMode || "auto") : "Off"
                                     font.family: Theme.ui
                                     font.pixelSize: 10
-                                    color: Theme.state.dnd ? "#161B26" : Theme.sub
+                                    color: root.subText
                                 }
                             }
                         }
+
                         MouseArea {
                             anchors.fill: parent
-                            hoverEnabled: true
+                            anchors.leftMargin: 45
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: Theme.state.dnd = !Theme.state.dnd
+                            onClicked: {
+                                root.pin();
+                                root.pick = (root.pick === "anemoi" ? "" : "anemoi");
+                            }
                         }
                     }
 
-                    // Caffeine / Idle Inhibit Card
-                    Rectangle {
-                        width: (parent.width - 8) / 2
-                        height: 54
-                        radius: 16
-                        color: Sys.caffeine ? Theme.cyan : Theme.s2
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.10)
-                        clip: true
-
-                        SpecularGlow { glowRadius: 70; maxOpacity: 0.6 }
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 8
-                            Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 14
-                                color: Sys.caffeine ? "#0D1017" : Qt.rgba(1, 1, 1, 0.12)
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\u{F0745}"
-                                    font.family: Theme.nf
-                                    font.pixelSize: 12
-                                    color: Sys.caffeine ? Theme.cyan : Theme.fg
-                                }
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                Text {
-                                    text: "Caffeine"
-                                    font.family: Theme.ui
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                    color: Sys.caffeine ? "#0D1017" : Theme.fg
-                                }
-                                Text {
-                                    text: Sys.caffeine ? "Awake" : "Normal"
-                                    font.family: Theme.ui
-                                    font.pixelSize: 10
-                                    color: Sys.caffeine ? "#161B26" : Theme.sub
-                                }
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Sys.toggleCaffeine()
-                        }
+                    AnemoiPicker {
+                        width: parent.width
+                        visible: root.pick === "anemoi"
+                        onTouched: root.pin()
                     }
-                }
 
-                // Atmosphere / Anemoi Primary Capsule Tile
-                Rectangle {
-                    width: parent.width
-                    height: 52
-                    radius: 16
-                    color: Theme.state.anemoi ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.22) : Theme.s2
-                    border.width: 1
-                    border.color: Theme.state.anemoi ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.45) : Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
-
-                    SpecularGlow { glowRadius: 80; maxOpacity: 0.6 }
-
+                    // =========================================================
+                    // SECTION 2: SYSTEM STATES (DARK MODE + FOCUS)
+                    // =========================================================
                     Row {
-                        anchors { fill: parent; margins: 8 }
+                        width: parent.width
                         spacing: 10
 
-                        // Atmosphere Round Power Toggle Button
+                        // Dark Mode Capsule (half-filled circle vector symbol)
                         Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 36
-                            height: 36
-                            radius: 18
-                            color: Theme.state.anemoi ? Theme.cyan : Qt.rgba(1, 1, 1, 0.12)
+                            id: darkTile
+                            readonly property bool isDark: !Theme.light
+                            width: (Theme.state.ccShowFocus !== false) ? (parent.width - 10) / 2 : parent.width
+                            height: 48
+                            radius: 24
+                            color: isDark ? Qt.rgba(242 / 255, 242 / 255, 247 / 255, 0.94) : root.cardBg
+                            border.width: 1
+                            border.color: isDark ? "#FFFFFF" : root.cardBorder
+                            clip: true
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: {
-                                    const m = Theme.state.anemoiMode || "auto";
-                                    if (m === "winter") return "\u{F0598}";
-                                    if (m === "spring") return "\u{F0595}";
-                                    if (m === "summer") return "\u{F0599}";
-                                    if (m === "monsoon") return "\u{F0597}";
-                                    if (m === "autumn") return "\u{F0590}";
-                                    return "\u{F0598}";
+                            Behavior on color { ColorAnimation { duration: 180 } }
+
+                            Row {
+                                anchors { fill: parent; margins: 6; leftMargin: 7 }
+                                spacing: 9
+
+                                Rectangle {
+                                    width: 34
+                                    height: 34
+                                    radius: 17
+                                    color: darkTile.isDark ? "#0D1017" : root.iconCircleOff
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    CcGlyph {
+                                        anchors.centerIn: parent
+                                        kind: "dark"
+                                        col: darkTile.isDark ? "#FFFFFF" : Theme.fg
+                                    }
                                 }
-                                font.family: Theme.nf
-                                font.pixelSize: 15
-                                color: Theme.state.anemoi ? "#0D1017" : Theme.fg
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 34 - 9
+                                    spacing: 1
+
+                                    Text {
+                                        text: "Dark Mode"
+                                        font.family: Theme.ui
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        color: darkTile.isDark ? "#0D1017" : Theme.fg
+                                    }
+                                    Text {
+                                        text: darkTile.isDark ? "On" : "Off"
+                                        font.family: Theme.ui
+                                        font.pixelSize: 10
+                                        color: darkTile.isDark ? "#48484A" : root.subText
+                                    }
+                                }
                             }
 
                             MouseArea {
                                 anchors.fill: parent
-                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Theme.state.anemoi = !Theme.state.anemoi
+                                onClicked: Theme.setLight(!Theme.light)
                             }
                         }
 
-                        // Atmosphere Status Information
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 36 - 32 - 20
-                            spacing: 1
-
-                            Text {
-                                text: "Atmosphere"
-                                font.family: Theme.ui
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                color: Theme.fg
-                            }
-
-                            Text {
-                                text: {
-                                    if (!Theme.state.anemoi) return "Off";
-                                    const m = Theme.state.anemoiMode || "auto";
-                                    const s = m === "auto" ? "Auto Sync" : m.charAt(0).toUpperCase() + m.slice(1);
-                                    const intv = (Theme.state.anemoiInteractive || false) ? " · Play Mode" : " · Ambient";
-                                    return s + intv;
-                                }
-                                font.family: Theme.ui
-                                font.pixelSize: 10
-                                color: Theme.state.anemoi ? Theme.cyan : Theme.sub
-                            }
-                        }
-
-                        // Expand Sub-Menu Chevron Button
+                        // Focus / DND Capsule (crescent moon vector symbol)
                         Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 30
-                            height: 30
-                            radius: 15
-                            color: hovAnemoiExp.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+                            visible: Theme.state.ccShowFocus !== false
+                            width: (parent.width - 10) / 2
+                            height: 48
+                            radius: 24
+                            color: Theme.state.dnd ? root.cardActiveBg : root.cardBg
+                            border.width: 1
+                            border.color: root.cardBorder
+                            clip: true
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.pick === "anemoi" ? "\u{F0140}" : "\u{F0142}"
-                                font.family: Theme.nf
-                                font.pixelSize: 12
-                                color: Theme.sub
+                            Row {
+                                anchors { fill: parent; margins: 6; leftMargin: 7 }
+                                spacing: 9
+
+                                Rectangle {
+                                    width: 34
+                                    height: 34
+                                    radius: 17
+                                    color: Theme.state.dnd ? "#AF52DE" : root.iconCircleOff
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    CcGlyph {
+                                        anchors.centerIn: parent
+                                        kind: "moon"
+                                        col: Theme.state.dnd ? "#FFFFFF" : Theme.fg
+                                    }
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 34 - 9
+                                    spacing: 1
+
+                                    Text {
+                                        text: "Focus"
+                                        font.family: Theme.ui
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        color: Theme.fg
+                                    }
+                                    Text {
+                                        text: Theme.state.dnd ? "On" : "Off"
+                                        font.family: Theme.ui
+                                        font.pixelSize: 10
+                                        color: root.subText
+                                    }
+                                }
                             }
 
                             MouseArea {
-                                id: hovAnemoiExp
                                 anchors.fill: parent
-                                hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.pin();
-                                    root.pick = root.pick === "anemoi" ? "" : "anemoi";
-                                }
+                                onClicked: Theme.state.dnd = !Theme.state.dnd
                             }
                         }
                     }
-                }
 
-                // Anemoi Seasonal Sub-Menu Picker
-                AnemoiPicker {
-                    width: parent.width
-                    visible: root.pick === "anemoi"
-                    onTouched: root.pin()
-                }
+                    // =========================================================
+                    // SECTION 3: SLIM MACOS TAHOE HARDWARE SLIDERS
+                    // =========================================================
+                    // Display Brightness Card
+                    Rectangle {
+                        width: parent.width
+                        height: 60
+                        radius: 18
+                        color: root.cardBg
+                        border.width: 1
+                        border.color: root.cardBorder
+                        clip: true
 
-                // Sub-Menu Picker (Wi-Fi or Bluetooth inline list)
-                Picker {
-                    width: parent.width
-                    kind: root.pick
-                    onTouched: root.pin()
-                }
+                        Column {
+                            anchors { fill: parent; leftMargin: 12; rightMargin: 12; topMargin: 9; bottomMargin: 9 }
+                            spacing: 7
 
-                // Display Brightness Card (Continuous Glowing Slider)
-                Rectangle {
-                    width: parent.width
-                    height: 60
-                    radius: 16
-                    color: Theme.s2
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
-
-                    SpecularGlow { glowRadius: 90; maxOpacity: 0.6 }
-
-                    Column {
-                        anchors { fill: parent; margins: 10 }
-                        spacing: 6
-
-                        Item {
-                            width: parent.width
-                            height: 14
                             Text {
-                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                                 text: "Display"
                                 font.family: Theme.ui
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 color: Theme.fg
                             }
-                            Text {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: `${Math.round(Sys.bri * 100)}%`
-                                font.family: Theme.mono
-                                font.pixelSize: 10
-                                color: Theme.sub
-                            }
-                        }
 
-                        // Glowing Slider Track
-                        Rectangle {
-                            id: briTrack
-                            width: parent.width
-                            height: 20
-                            radius: 10
-                            color: Qt.rgba(1, 1, 1, 0.12)
-                            clip: true
-
-                            Rectangle {
-                                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                                width: Math.max(20, briTrack.width * Sys.bri)
-                                radius: 10
-                                color: Theme.fg
+                            Row {
+                                width: parent.width
+                                spacing: 10
 
                                 Text {
-                                    anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                                    anchors.verticalCenter: parent.verticalCenter
                                     text: "\u{F00E0}"
                                     font.family: Theme.nf
                                     font.pixelSize: 12
-                                    color: "#0D1017"
+                                    color: root.subText
                                 }
+
+                                Item {
+                                    id: briTrack
+                                    width: parent.width - 44
+                                    height: 18
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    // Slim 6px macOS slider track
+                                    Rectangle {
+                                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                        height: 6
+                                        radius: 3
+                                        color: Theme.light ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(255, 255, 255, 0.20)
+
+                                        Rectangle {
+                                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                                            width: Math.max(6, parent.width * Sys.bri)
+                                            radius: 3
+                                            color: Theme.light ? "#007AFF" : "#FFFFFF"
+                                        }
+                                    }
+
+                                    // Crisp circular thumb knob
+                                    Rectangle {
+                                        id: briThumb
+                                        width: 16
+                                        height: 16
+                                        radius: 8
+                                        x: Math.max(0, Math.min(briTrack.width - width, briTrack.width * Sys.bri - width / 2))
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: "#FFFFFF"
+                                        border.width: 0.5
+                                        border.color: Qt.rgba(0, 0, 0, 0.25)
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        cursorShape: Qt.PointingHandCursor
+                                        property bool dragging: false
+                                        function setBri(e) {
+                                            root.pin();
+                                            const v = Math.max(0.05, Math.min(1.0, e.x / briTrack.width));
+                                            Sys.setBri(v);
+                                        }
+                                        onPressed: e => { dragging = true; setBri(e); }
+                                        onPositionChanged: e => { if (dragging) setBri(e); }
+                                        onReleased: dragging = false
+                                    }
+                                }
+
+                                CcGlyph {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 15
+                                    height: 15
+                                    kind: "night"
+                                    col: Theme.fg
+                                }
+                            }
+                        }
+                    }
+
+                    // Sound Volume Card
+                    Rectangle {
+                        width: parent.width
+                        height: 60
+                        radius: 18
+                        color: root.cardBg
+                        border.width: 1
+                        border.color: root.cardBorder
+                        clip: true
+
+                        Column {
+                            anchors { fill: parent; leftMargin: 12; rightMargin: 12; topMargin: 9; bottomMargin: 9 }
+                            spacing: 7
+
+                            Text {
+                                text: "Sound"
+                                font.family: Theme.ui
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: Theme.fg
+                            }
+
+                            Row {
+                                width: parent.width
+                                spacing: 10
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: Sys.muted ? "\u{F075F}" : "\u{F057F}"
+                                    font.family: Theme.nf
+                                    font.pixelSize: 13
+                                    color: Sys.muted ? Theme.mute : root.subText
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: Sys.toggleMute()
+                                    }
+                                }
+
+                                Item {
+                                    id: volTrack
+                                    width: parent.width - 74
+                                    height: 18
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    readonly property real level: Sys.muted ? 0 : Sys.vol
+
+                                    // Slim 6px macOS slider track
+                                    Rectangle {
+                                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                                        height: 6
+                                        radius: 3
+                                        color: Theme.light ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(255, 255, 255, 0.20)
+
+                                        Rectangle {
+                                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                                            width: Math.max(6, parent.width * volTrack.level)
+                                            radius: 3
+                                            color: Theme.light ? "#007AFF" : "#FFFFFF"
+                                        }
+                                    }
+
+                                    // Crisp circular thumb knob
+                                    Rectangle {
+                                        width: 16
+                                        height: 16
+                                        radius: 8
+                                        x: Math.max(0, Math.min(volTrack.width - width, volTrack.width * volTrack.level - width / 2))
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: "#FFFFFF"
+                                        border.width: 0.5
+                                        border.color: Qt.rgba(0, 0, 0, 0.25)
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        cursorShape: Qt.PointingHandCursor
+                                        property bool dragging: false
+                                        function setVol(e) {
+                                            root.pin();
+                                            const v = Math.max(0.0, Math.min(1.0, e.x / volTrack.width));
+                                            Sys.setVol(v);
+                                        }
+                                        onPressed: e => { dragging = true; setVol(e); }
+                                        onPositionChanged: e => { if (dragging) setVol(e); }
+                                        onReleased: dragging = false
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\u{F057E}"
+                                    font.family: Theme.nf
+                                    font.pixelSize: 13
+                                    color: Theme.fg
+                                }
+
+                                // AirPlay / Audio Mute subtle monochrome circle
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: hovSink.containsMouse ? root.cardActiveBg : root.iconCircleOff
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    CcGlyph {
+                                        anchors.centerIn: parent
+                                        width: 14
+                                        height: 14
+                                        kind: "airplay"
+                                        col: Sys.muted ? Theme.mute : Theme.fg
+                                    }
+
+                                    MouseArea {
+                                        id: hovSink
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: Sys.toggleMute()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // SECTION 4: FOOTER ("EDIT CONTROLS" PILL)
+                    // =========================================================
+                    Item {
+                        width: parent.width
+                        height: 30
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            height: 26
+                            width: editTxt.implicitWidth + 24
+                            radius: 13
+                            color: hovEdit.containsMouse ? root.cardActiveBg : root.cardBg
+                            border.width: 1
+                            border.color: root.cardBorder
+
+                            Text {
+                                id: editTxt
+                                anchors.centerIn: parent
+                                text: "Edit Controls"
+                                font.family: Theme.ui
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                color: Theme.fg
                             }
 
                             MouseArea {
+                                id: hovEdit
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                property bool dragging: false
-                                function setBri(e) {
+                                onClicked: {
                                     root.pin();
-                                    const v = Math.max(0.05, Math.min(1.0, e.x / briTrack.width));
-                                    Sys.setBri(v);
+                                    root.pick = "";
+                                    root.editing = true;
                                 }
-                                onPressed: e => { dragging = true; setBri(e); }
-                                onPositionChanged: e => { if (dragging) setBri(e); }
-                                onReleased: dragging = false
                             }
                         }
                     }
                 }
+            }
 
-                // Sound Volume Card (Continuous Glowing Slider)
+            // =================================================================
+            // VIEW 2: INLINE "EDIT CONTROLS" CUSTOMIZER MENU
+            // =================================================================
+            Column {
+                id: editCol
+                visible: root.editing
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 14 }
+                spacing: 10
+
+                // Header
+                Item {
+                    width: parent.width
+                    height: 28
+
+                    Text {
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        text: "Edit Controls"
+                        font.family: Theme.ui
+                        font.pixelSize: 14
+                        font.weight: Font.Bold
+                        color: Theme.fg
+                    }
+
+                    Rectangle {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        height: 26
+                        width: doneTxt.implicitWidth + 20
+                        radius: 13
+                        color: Theme.cyan
+
+                        Text {
+                            id: doneTxt
+                            anchors.centerIn: parent
+                            text: "Done"
+                            font.family: Theme.ui
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: Theme.ink
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.editing = false
+                        }
+                    }
+                }
+
+                // Glass Opacity Slider Card
                 Rectangle {
                     width: parent.width
                     height: 60
                     radius: 16
-                    color: Theme.s2
+                    color: root.cardBg
                     border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
-
-                    SpecularGlow { glowRadius: 90; maxOpacity: 0.6 }
+                    border.color: root.cardBorder
 
                     Column {
                         anchors { fill: parent; margins: 10 }
@@ -718,198 +1249,249 @@ PanelWindow {
                             width: parent.width
                             height: 14
                             Text {
-                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                                text: "Sound"
+                                anchors.left: parent.left
+                                text: "Panel Opacity"
                                 font.family: Theme.ui
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 color: Theme.fg
                             }
                             Text {
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                text: Sys.muted ? "Muted" : `${Math.round(Sys.vol * 100)}%`
+                                anchors.right: parent.right
+                                text: `${Math.round(root.panelAlpha * 100)}%`
                                 font.family: Theme.mono
                                 font.pixelSize: 10
-                                color: Theme.sub
+                                color: root.subText
                             }
                         }
 
-                        // Glowing Slider Track
                         Rectangle {
-                            id: volTrack
+                            id: opTrack
                             width: parent.width
-                            height: 20
-                            radius: 10
-                            color: Qt.rgba(1, 1, 1, 0.12)
+                            height: 8
+                            radius: 4
+                            color: root.iconCircleOff
                             clip: true
 
                             Rectangle {
                                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                                width: Math.max(20, volTrack.width * (Sys.muted ? 0 : Sys.vol))
-                                radius: 10
-                                color: Theme.fg
-
-                                Text {
-                                    anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-                                    text: Sys.muted ? "\u{F075F}" : "\u{F057E}"
-                                    font.family: Theme.nf
-                                    font.pixelSize: 12
-                                    color: "#0D1017"
-                                }
+                                width: Math.max(8, opTrack.width * ((root.panelAlpha - 0.48) / 0.47))
+                                radius: 4
+                                color: Theme.cyan
                             }
 
                             MouseArea {
                                 anchors.fill: parent
-                                hoverEnabled: true
+                                anchors.margins: -6
                                 cursorShape: Qt.PointingHandCursor
                                 property bool dragging: false
-                                function setVol(e) {
-                                    root.pin();
-                                    const v = Math.max(0.0, Math.min(1.0, e.x / volTrack.width));
-                                    Sys.setVol(v);
+                                function setOp(e) {
+                                    const frac = Math.max(0, Math.min(1, e.x / opTrack.width));
+                                    Theme.state.quickOpacity = Math.round((0.48 + frac * 0.47) * 100) / 100;
                                 }
-                                onPressed: e => { dragging = true; setVol(e); }
-                                onPositionChanged: e => { if (dragging) setVol(e); }
+                                onPressed: e => { dragging = true; setOp(e); }
+                                onPositionChanged: e => { if (dragging) setOp(e); }
                                 onReleased: dragging = false
                             }
                         }
                     }
                 }
 
-                // Now Playing Media Card
+                // Squircle Shortcuts Selector
                 Rectangle {
                     width: parent.width
-                    height: 64
+                    height: 92
                     radius: 16
-                    color: Theme.s2
+                    color: root.cardBg
                     border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.10)
-                    clip: true
+                    border.color: root.cardBorder
 
-                    SpecularGlow { glowRadius: 90; maxOpacity: 0.6 }
+                    Column {
+                        anchors { fill: parent; margins: 10 }
+                        spacing: 8
 
-                    Row {
-                        anchors { fill: parent; margins: 8 }
-                        spacing: 10
-
-                        // Album Artwork
-                        Rectangle {
-                            width: 48
-                            height: 48
-                            radius: 10
-                            color: Qt.rgba(1, 1, 1, 0.08)
-                            clip: true
-
-                            Image {
-                                anchors.fill: parent
-                                source: Media.player?.trackArtUrl ?? ""
-                                fillMode: Image.PreserveAspectCrop
-                                visible: !!Media.player?.trackArtUrl
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !Media.player?.trackArtUrl
-                                text: "\u{F0022}"
-                                font.family: Theme.nf
-                                font.pixelSize: 18
-                                color: Theme.mute
-                            }
-                        }
-
-                        // Track Title & Artist
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 48 - 72 - 20
-                            spacing: 2
+                        // Row 1: Squircle 1
+                        Item {
+                            width: parent.width
+                            height: 32
 
                             Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: Media.player?.trackTitle || "Not Playing"
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                text: "Button 1"
                                 font.family: Theme.ui
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
                                 color: Theme.fg
                             }
-                            Text {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: Media.player?.trackArtist || "Daedalus Music"
-                                font.family: Theme.ui
-                                font.pixelSize: 10
-                                color: Theme.sub
+
+                            Rectangle {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                height: 28
+                                width: sq1Row.implicitWidth + 18
+                                radius: 14
+                                color: hovCycle1.containsMouse ? root.cardActiveBg : root.iconCircleOff
+
+                                Row {
+                                    id: sq1Row
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text {
+                                        text: root.squircleLabel(Theme.state.ccSquircle1 || "night")
+                                        font.family: Theme.ui
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fg
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: hovCycle1
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.cycleSquircle(1)
+                                }
                             }
                         }
 
-                        // Playback Controls
-                        Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                        // Row 2: Squircle 2
+                        Item {
+                            width: parent.width
+                            height: 32
 
-                            // Prev Track Button
+                            Text {
+                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                text: "Button 2"
+                                font.family: Theme.ui
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                color: Theme.fg
+                            }
+
                             Rectangle {
-                                width: 28
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                                 height: 28
+                                width: sq2Row.implicitWidth + 18
                                 radius: 14
-                                color: hovPrev.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-                                Text {
+                                color: hovCycle2.containsMouse ? root.cardActiveBg : root.iconCircleOff
+
+                                Row {
+                                    id: sq2Row
                                     anchors.centerIn: parent
-                                    text: "\u{F04AE}"
-                                    font.family: Theme.nf
-                                    font.pixelSize: 11
+                                    spacing: 6
+                                    Text {
+                                        text: root.squircleLabel(Theme.state.ccSquircle2 || "mission")
+                                        font.family: Theme.ui
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: Theme.fg
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: hovCycle2
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.cycleSquircle(2)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Visible Modules Toggles
+                Rectangle {
+                    width: parent.width
+                    height: modCol.implicitHeight + 20
+                    radius: 16
+                    color: root.cardBg
+                    border.width: 1
+                    border.color: root.cardBorder
+
+                    Column {
+                        id: modCol
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                        spacing: 6
+
+                        Repeater {
+                            model: [
+                                { key: "ccShowCaffeine", label: "Show Caffeine" },
+                                { key: "ccShowMedia",    label: "Show Now Playing" },
+                                { key: "ccShowFocus",    label: "Show Focus Tile" },
+                                { key: "ccShowAnemoi",   label: "Show Atmosphere" }
+                            ]
+                            Item {
+                                id: modRow
+                                required property var modelData
+                                readonly property bool isOn: Theme.state[modelData.key] === true
+                                width: parent.width
+                                height: 28
+
+                                Text {
+                                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                                    text: modRow.modelData.label
+                                    font.family: Theme.ui
+                                    font.pixelSize: 12
                                     color: Theme.fg
                                 }
-                                MouseArea {
-                                    id: hovPrev
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: Media.player?.previous()
-                                }
-                            }
 
-                            // Play / Pause Button
-                            Rectangle {
-                                width: 32
-                                height: 32
-                                radius: 16
-                                color: Theme.cyan
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: Media.player?.playbackStatus === 1 ? "\u{F03E4}" : "\u{F040A}"
-                                    font.family: Theme.nf
-                                    font.pixelSize: 13
-                                    color: "#0D1017"
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: Media.player?.togglePlaying()
-                                }
-                            }
+                                Rectangle {
+                                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                    width: 40
+                                    height: 22
+                                    radius: 11
+                                    color: modRow.isOn ? Theme.cyan : root.iconCircleOff
 
-                            // Next Track Button
-                            Rectangle {
-                                width: 28
-                                height: 28
-                                radius: 14
-                                color: hovNext.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\u{F04AD}"
-                                    font.family: Theme.nf
-                                    font.pixelSize: 11
-                                    color: Theme.fg
+                                    Rectangle {
+                                        y: 2
+                                        x: modRow.isOn ? 20 : 2
+                                        width: 18
+                                        height: 18
+                                        radius: 9
+                                        color: "#FFFFFF"
+                                        Behavior on x { NumberAnimation { duration: 150 } }
+                                    }
                                 }
+
                                 MouseArea {
-                                    id: hovNext
                                     anchors.fill: parent
-                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: Media.player?.next()
+                                    onClicked: Theme.state[modRow.modelData.key] = !modRow.isOn
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Open Full System Preferences button
+                Rectangle {
+                    width: parent.width
+                    height: 36
+                    radius: 18
+                    color: hovFullPrefs.containsMouse ? root.cardActiveBg : root.cardBg
+                    border.width: 1
+                    border.color: root.cardBorder
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "System Settings & Rice Preferences…"
+                        font.family: Theme.ui
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: Theme.fg
+                    }
+
+                    MouseArea {
+                        id: hovFullPrefs
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.close();
+                            root.settingsRequested();
                         }
                     }
                 }

@@ -175,9 +175,9 @@ PanelWindow {
                     height: 24
                     width: batCapsule.implicitWidth + 16
                     radius: 12
-                    color: Qt.rgba(20 / 255, 26 / 255, 38 / 255, 0.85)
+                    color: Theme.s1
                     border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.25)
+                    border.color: Theme.s3
 
                     Row {
                         id: batCapsule
@@ -188,7 +188,7 @@ PanelWindow {
                             text: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? "\u{F0E7}" : "\u{F0079}"
                             font.family: Theme.nf
                             font.pixelSize: 12
-                            color: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? Theme.cyan : "#FFFFFF"
+                            color: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? Theme.cyan : Theme.fg
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -196,7 +196,7 @@ PanelWindow {
                             font.family: Theme.ui
                             font.pixelSize: 12
                             font.weight: Font.Bold
-                            color: "#FFFFFF"
+                            color: Theme.fg
                         }
                     }
                 }
@@ -269,7 +269,7 @@ PanelWindow {
                                     font.family: Theme.ui
                                     font.pixelSize: 12
                                     font.weight: Font.Bold
-                                    color: "#FFFFFF"
+                                    color: Theme.fg
                                 }
 
                                 Row {
@@ -279,14 +279,14 @@ PanelWindow {
 
                                     Rectangle {
                                         width: 18; height: 18; radius: 5
-                                        color: hovPrev.containsMouse ? Qt.rgba(255, 255, 255, 0.25) : "transparent"
-                                        Text { anchors.centerIn: parent; text: "\u{F0057}"; font.family: Theme.nf; font.pixelSize: 9; color: Qt.rgba(255, 255, 255, 0.85) }
+                                        color: hovPrev.containsMouse ? Theme.s2 : "transparent"
+                                        Text { anchors.centerIn: parent; text: "\u{F0057}"; font.family: Theme.nf; font.pixelSize: 9; color: Theme.sub }
                                         MouseArea { id: hovPrev; anchors.fill: parent; hoverEnabled: true; onClicked: calWidget.monthOffset-- }
                                     }
                                     Rectangle {
                                         width: 18; height: 18; radius: 5
-                                        color: hovNext.containsMouse ? Qt.rgba(255, 255, 255, 0.25) : "transparent"
-                                        Text { anchors.centerIn: parent; text: "\u{F0058}"; font.family: Theme.nf; font.pixelSize: 9; color: Qt.rgba(255, 255, 255, 0.85) }
+                                        color: hovNext.containsMouse ? Theme.s2 : "transparent"
+                                        Text { anchors.centerIn: parent; text: "\u{F0058}"; font.family: Theme.nf; font.pixelSize: 9; color: Theme.sub }
                                         MouseArea { id: hovNext; anchors.fill: parent; hoverEnabled: true; onClicked: calWidget.monthOffset++ }
                                     }
                                 }
@@ -305,7 +305,7 @@ PanelWindow {
                                         font.family: Theme.ui
                                         font.pixelSize: 9
                                         font.weight: Font.Bold
-                                        color: Qt.rgba(255, 255, 255, 0.50)
+                                        color: Theme.mute
                                     }
                                 }
                             }
@@ -340,7 +340,7 @@ PanelWindow {
                                                 font.family: Theme.ui
                                                 font.pixelSize: 10
                                                 font.weight: isToday ? Font.Bold : Font.Normal
-                                                color: isToday ? Theme.bg : isCurrentMonth ? "#FFFFFF" : "transparent"
+                                                color: isToday ? "#FFFFFF" : isCurrentMonth ? Theme.fg : "transparent"
                                             }
                                         }
                                     }
@@ -366,7 +366,7 @@ PanelWindow {
                                     font.family: Theme.ui
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
-                                    color: Qt.rgba(255, 255, 255, 0.65)
+                                    color: Theme.sub
                                 }
                                 Item { width: 1; height: 1 }
                             }
@@ -387,7 +387,7 @@ PanelWindow {
                                     font.family: Theme.title
                                     font.pixelSize: 36
                                     font.weight: Font.Bold
-                                    color: "#FFFFFF"
+                                    color: Theme.fg
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -401,14 +401,14 @@ PanelWindow {
                                     font.family: Theme.ui
                                     font.pixelSize: 11
                                     font.weight: Font.DemiBold
-                                    color: "#FFFFFF"
+                                    color: Theme.fg
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: Weather.days.length > 0 ? `H: ${Math.round(Weather.days[0].max)}°  L: ${Math.round(Weather.days[0].min)}°` : "H: 26°  L: 18°"
                                     font.family: Theme.ui
                                     font.pixelSize: 10
-                                    color: Qt.rgba(255, 255, 255, 0.75)
+                                    color: Theme.sub
                                 }
                             }
                         }
@@ -436,7 +436,7 @@ PanelWindow {
                                 font.family: Theme.ui
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -451,7 +451,7 @@ PanelWindow {
                                 width: parent.width - 8
                                 height: 4
                                 radius: 2
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     height: parent.height
@@ -473,7 +473,7 @@ PanelWindow {
                                 font.family: Theme.ui
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -488,7 +488,7 @@ PanelWindow {
                                 width: parent.width - 8
                                 height: 4
                                 radius: 2
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     height: parent.height
@@ -510,7 +510,7 @@ PanelWindow {
                                 font.family: Theme.ui
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -526,7 +526,7 @@ PanelWindow {
                                 width: parent.width - 8
                                 height: 4
                                 radius: 2
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     readonly property var rootDisk: SysStats.disks.find(d => d.mount === "/") ?? ({ used: 0.45 })
@@ -555,9 +555,9 @@ PanelWindow {
                             width: 62
                             height: 62
                             radius: 14
-                            color: Qt.rgba(30 / 255, 38 / 255, 54 / 255, 0.90)
+                            color: Theme.s2
                             border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.22)
+                            border.color: Theme.s3
                             anchors.verticalCenter: parent.verticalCenter
                             clip: true
 
@@ -590,7 +590,7 @@ PanelWindow {
                                 font.family: Theme.ui
                                 font.pixelSize: 13
                                 font.weight: Font.Bold
-                                color: "#FFFFFF"
+                                color: Theme.fg
                                 elide: Text.ElideRight
                             }
 
@@ -599,7 +599,7 @@ PanelWindow {
                                 text: Media.player?.trackArtist || "Apple Music / Spotify"
                                 font.family: Theme.ui
                                 font.pixelSize: 11
-                                color: Qt.rgba(255, 255, 255, 0.70)
+                                color: Theme.sub
                                 elide: Text.ElideRight
                             }
 
@@ -612,7 +612,7 @@ PanelWindow {
                                     text: "\u{F048}"
                                     font.family: Theme.nf
                                     font.pixelSize: 15
-                                    color: Qt.rgba(255, 255, 255, 0.80)
+                                    color: Theme.sub
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Media.player?.previous() }
                                 }
                                 Text {
@@ -626,7 +626,7 @@ PanelWindow {
                                     text: "\u{F051}"
                                     font.family: Theme.nf
                                     font.pixelSize: 15
-                                    color: Qt.rgba(255, 255, 255, 0.80)
+                                    color: Theme.sub
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Media.player?.next() }
                                 }
                             }
@@ -724,9 +724,9 @@ PanelWindow {
                         width: 76
                         height: 26
                         radius: 13
-                        color: hovClear.containsMouse ? Qt.rgba(255, 255, 255, 0.25) : Qt.rgba(255, 255, 255, 0.12)
+                        color: hovClear.containsMouse ? Theme.s2 : Theme.s1
                         border.width: 1
-                        border.color: Qt.rgba(255, 255, 255, 0.25)
+                        border.color: Theme.s3
                         visible: Notes.list.length > 0
 
                         Text {
@@ -735,7 +735,7 @@ PanelWindow {
                             font.family: Theme.ui
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                            color: "#FFFFFF"
+                            color: Theme.fg
                         }
                         MouseArea {
                             id: hovClear
@@ -774,7 +774,7 @@ PanelWindow {
                                     text: "\u{F0033}"
                                     font.family: Theme.nf
                                     font.pixelSize: 18
-                                    color: Qt.rgba(255, 255, 255, 0.50)
+                                    color: Theme.mute
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                                 Text {
@@ -782,7 +782,7 @@ PanelWindow {
                                     font.family: Theme.ui
                                     font.pixelSize: 13
                                     font.weight: Font.Medium
-                                    color: Qt.rgba(255, 255, 255, 0.65)
+                                    color: Theme.sub
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -837,7 +837,7 @@ PanelWindow {
                                             text: Notes.ago(notifCard.modelData, sysClock.date.getTime())
                                             font.family: Theme.ui
                                             font.pixelSize: 10
-                                            color: Qt.rgba(255, 255, 255, 0.55)
+                                            color: Theme.mute
                                         }
 
                                         // Dismiss Notification Button
@@ -848,14 +848,14 @@ PanelWindow {
                                             width: 20
                                             height: 20
                                             radius: 10
-                                            color: hovCloseN.containsMouse ? Qt.rgba(255, 255, 255, 0.3) : Qt.rgba(255, 255, 255, 0.15)
+                                            color: hovCloseN.containsMouse ? Theme.s3 : Theme.s2
 
                                             Text {
                                                 anchors.centerIn: parent
                                                 text: "\u{F00D}"
                                                 font.family: Theme.nf
                                                 font.pixelSize: 10
-                                                color: "#FFFFFF"
+                                                color: Theme.fg
                                             }
                                             MouseArea {
                                                 id: hovCloseN
@@ -873,7 +873,7 @@ PanelWindow {
                                         font.family: Theme.ui
                                         font.pixelSize: 13
                                         font.weight: Font.Bold
-                                        color: "#FFFFFF"
+                                        color: Theme.fg
                                         elide: Text.ElideRight
                                         visible: !!text
                                     }
@@ -883,7 +883,7 @@ PanelWindow {
                                         text: notifCard.modelData.body || ""
                                         font.family: Theme.ui
                                         font.pixelSize: 11
-                                        color: Qt.rgba(255, 255, 255, 0.85)
+                                        color: Theme.sub
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 3
                                         elide: Text.ElideRight
@@ -898,17 +898,17 @@ PanelWindow {
         }
 
         // =====================================================================
-        // 3. BOTTOM HOME INDICATOR (iPadOS signature grabber pill)
+        // 3. BOTTOM HOME INDICATOR (subtle dismiss grabber pill)
         // =====================================================================
         Rectangle {
             id: homeGrabber
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 14
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 140
-            height: 5
-            radius: 2.5
-            color: hovGrab.containsMouse ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.6)
+            width: 110
+            height: 4
+            radius: 2
+            color: hovGrab.containsMouse ? Qt.rgba(255, 255, 255, 0.72) : Qt.rgba(255, 255, 255, 0.28)
 
             Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -931,46 +931,23 @@ PanelWindow {
     // COMPONENTS
     // =========================================================================
 
-    // VisionOS / iPadOS Frosted Glass Card
+    // Smoked Charcoal / Milk Glass Card (syncs with Control Center & Spotlight)
     component GlassCard: Rectangle {
         id: gCard
         property bool specular: true
         radius: 20
-        color: Qt.rgba(16 / 255, 22 / 255, 34 / 255, 0.72)
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(36 / 255, 46 / 255, 66 / 255, 0.82) }
-            GradientStop { position: 0.25; color: Qt.rgba(22 / 255, 28 / 255, 42 / 255, 0.76) }
-            GradientStop { position: 1.0; color: Qt.rgba(13 / 255, 17 / 255, 26 / 255, 0.70) }
-        }
+        color: Theme.light ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, 0.78) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, 0.68)
         border.width: 1
-        border.color: Qt.rgba(255, 255, 255, 0.20)
+        border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(255, 255, 255, 0.16)
         clip: true
 
-        // Top specular refraction hairline (bright visionOS catch-light)
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 3
-            height: 1.5
-            radius: gCard.radius
-            color: "#FFFFFF"
-            opacity: 0.55
-        }
-
-        // Inner ambient highlight border
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 1
-            radius: gCard.radius - 1
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(255, 255, 255, 0.08)
-        }
+        Behavior on color { ColorAnimation { duration: 180 } }
 
         // Specular cursor glow
         SpecularGlow {
             visible: gCard.specular
             glowRadius: 110
-            maxOpacity: 0.40
+            maxOpacity: Theme.light ? 0.14 : 0.24
         }
     }
 
@@ -984,19 +961,13 @@ PanelWindow {
 
         height: 48
         radius: 14
-        color: active ? Theme.cyan : hovTog.containsMouse ? Qt.rgba(45 / 255, 56 / 255, 80 / 255, 0.90) : Qt.rgba(20 / 255, 26 / 255, 38 / 255, 0.75)
+        color: active
+            ? Theme.cyan
+            : hovTog.containsMouse
+                ? (Theme.light ? Qt.rgba(232 / 255, 238 / 255, 248 / 255, 0.90) : Qt.rgba(40 / 255, 44 / 255, 56 / 255, 0.85))
+                : (Theme.light ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, 0.78) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, 0.68))
         border.width: 1
-        border.color: active ? Theme.cyan : Qt.rgba(255, 255, 255, 0.20)
-
-        // Top specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 2
-            height: 1
-            radius: 14
-            color: "#FFFFFF"
-            opacity: qToggle.active ? 0.3 : 0.45
-        }
+        border.color: active ? Theme.cyan : (Theme.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(255, 255, 255, 0.16))
 
         Behavior on color { ColorAnimation { duration: 180 } }
 
@@ -1008,7 +979,7 @@ PanelWindow {
                 text: qToggle.icon
                 font.family: Theme.nf
                 font.pixelSize: 16
-                color: qToggle.active ? Theme.bg : "#FFFFFF"
+                color: qToggle.active ? "#FFFFFF" : Theme.fg
                 anchors.horizontalCenter: parent.horizontalCenter
             }
             Text {
@@ -1016,7 +987,7 @@ PanelWindow {
                 font.family: Theme.ui
                 font.pixelSize: 10
                 font.weight: Font.DemiBold
-                color: qToggle.active ? Theme.bg : Qt.rgba(255, 255, 255, 0.85)
+                color: qToggle.active ? "#FFFFFF" : Theme.sub
                 anchors.horizontalCenter: parent.horizontalCenter
             }
         }

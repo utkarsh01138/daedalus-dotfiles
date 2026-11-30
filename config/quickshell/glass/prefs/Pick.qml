@@ -1,63 +1,94 @@
 import QtQuick
 import qs
-import qs.components
 
-// выбор одного из нескольких: пилюля, слева подпись, белый сегмент переезжает на выбранное. ←→ или клик.
-// cur -1 (значения нет среди opts) — сегмента нет
-Rectangle {
+// macOS segmented control pill bar.
+Row {
     id: root
 
-    property string label
     property var opts: []
-    property int cur: -1
+    property int cur: 0
+    property string label: ""
+    property real seg: 0
     signal picked(int i)
 
-    property real seg: 104
-    width: head.width + opts.length * seg + 8
-    height: 64
-    radius: Theme.corner(32)
-    color: Theme.s2
-    border { width: activeFocus ? 1 : 0; color: Theme.fg }
-    activeFocusOnTab: true
-    Keys.onPressed: e => {
-        const n = opts.length;
-        if (e.key === Qt.Key_Left) picked((Math.max(cur, 0) + n - 1) % n);
-        else if (e.key === Qt.Key_Right || e.key === Qt.Key_Space) picked((cur + 1) % n);
-        else return;
-        e.accepted = true;
+    spacing: 12
+    height: 30
+
+    Text {
+        visible: !!root.label
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.label
+        font.family: Theme.ui
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        color: Theme.fg
     }
 
-    Lb {
-        id: head
-        anchors.verticalCenter: parent.verticalCenter
-        leftPadding: 28
-        rightPadding: 14
-        text: root.label
-        color: root.activeFocus ? Theme.fg : Theme.grey
-    }
     Rectangle {
-        visible: root.cur >= 0
-        x: head.width + 4 + root.cur * root.seg
-        y: 6
-        width: root.seg
-        height: root.height - 12
-        radius: height / 2
-        color: Theme.fg
-        Behavior on x { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
-    }
-    Repeater {
-        model: root.opts
-        Lb {
-            required property string modelData
-            required property int index
-            x: head.width + 4 + index * root.seg
-            width: root.seg
-            height: root.height
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            text: modelData
-            color: index === root.cur ? Theme.ink : Theme.grey
-            TapHandler { onTapped: root.picked(parent.index) }
+        id: bar
+        height: 30
+        width: segRow.implicitWidth + 6
+        radius: 9
+        anchors.verticalCenter: parent.verticalCenter
+        color: Theme.light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(255, 255, 255, 0.08)
+        border.width: 1
+        border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(255, 255, 255, 0.10)
+
+        activeFocusOnTab: true
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Left && root.opts.length) root.picked((root.cur - 1 + root.opts.length) % root.opts.length);
+            else if ((e.key === Qt.Key_Right || e.key === Qt.Key_Space) && root.opts.length) root.picked((root.cur + 1) % root.opts.length);
+            else return;
+            e.accepted = true;
+        }
+
+        Row {
+            id: segRow
+            anchors.centerIn: parent
+            spacing: 2
+
+            Repeater {
+                model: root.opts
+
+                Rectangle {
+                    id: pill
+                    required property string modelData
+                    required property int index
+                    readonly property bool active: index === root.cur
+
+                    height: 24
+                    width: root.seg > 0 ? Math.max(44, root.seg) : Math.max(52, lbl.implicitWidth + 20)
+                    radius: 7
+                    color: pill.active
+                        ? (Theme.light ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.16))
+                        : (hov.containsMouse ? (Theme.light ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(255, 255, 255, 0.06)) : "transparent")
+                    border.width: pill.active ? 1 : 0
+                    border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(255, 255, 255, 0.18)
+
+                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                    Text {
+                        id: lbl
+                        anchors.centerIn: parent
+                        text: pill.modelData
+                        font.family: Theme.ui
+                        font.pixelSize: 11
+                        font.weight: pill.active ? Font.DemiBold : Font.Medium
+                        color: pill.active ? Theme.fg : Theme.sub
+                    }
+
+                    MouseArea {
+                        id: hov
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            bar.forceActiveFocus();
+                            root.picked(pill.index);
+                        }
+                    }
+                }
+            }
         }
     }
 }

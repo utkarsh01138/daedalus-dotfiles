@@ -1,54 +1,58 @@
 import QtQuick
 import qs
-import qs.components
 
-// тумблер: пилюля, выкл — серый кружок слева, подпись справа от него; вкл — белое выезжает на всю длину, точка у правого
-// края, подпись переезжает влево и чернеет. Клик, пробел, ↵ — переключить; ← выкл, → вкл
+// macOS / iOS capsule toggle switch for System Settings rows.
 Rectangle {
     id: root
 
-    property bool on
-    property string text
+    property bool on: false
+    property string text: ""
     signal flip
 
-    width: Math.max(170, lab.implicitWidth + 96)
-    height: 64
-    radius: Theme.corner(32)
-    color: Theme.s2
-    border { width: activeFocus ? 1 : 0; color: Theme.fg }
+    implicitWidth: 42
+    implicitHeight: 24
+    width: implicitWidth
+    height: implicitHeight
+    radius: 12
+    color: root.on
+        ? Theme.cyan
+        : (hov.containsMouse
+            ? (Theme.light ? Qt.rgba(0, 0, 0, 0.22) : Qt.rgba(255, 255, 255, 0.24))
+            : (Theme.light ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(255, 255, 255, 0.16)))
+    border.width: root.activeFocus ? 1.5 : 0
+    border.color: Theme.fg
     activeFocusOnTab: true
+
+    Behavior on color { ColorAnimation { duration: 150 } }
+
     Keys.onPressed: e => {
-        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) flip();
-        else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) { if (on !== (e.key === Qt.Key_Right)) flip(); }
-        else return;
+        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.flip();
+        else if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) {
+            if (root.on !== (e.key === Qt.Key_Right)) root.flip();
+        } else return;
         e.accepted = true;
     }
 
     Rectangle {
-        x: 6
-        y: 6
-        width: root.on ? root.width - 12 : height
-        height: root.height - 12
-        radius: Theme.corner(height / 2)
-        color: root.on ? Theme.fg : Theme.mute
-        Behavior on width { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
-        Behavior on color { ColorAnimation { duration: Theme.t } }
-        Rectangle {
-            anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-            width: 12
-            height: 12
-            radius: 6
-            color: root.on ? Theme.ink : Theme.s2
-        }
+        id: knob
+        y: 3
+        x: root.on ? (root.width - width - 3) : 3
+        width: 18
+        height: 18
+        radius: 9
+        color: "#FFFFFF"
+        border.width: 0.5
+        border.color: Qt.rgba(0, 0, 0, 0.22)
+
+        Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.16, 1.0, 0.3, 1.0] } }
     }
-    Lb {
-        id: lab
-        x: root.on ? 30 : 76 // вкл — точка справа, подпись уступает ей место
-        Behavior on x { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.text
-        color: root.on ? Theme.ink : root.activeFocus ? Theme.fg : Theme.grey
-        Behavior on color { ColorAnimation { duration: Theme.t } }
+
+    MouseArea {
+        id: hov
+        anchors.fill: parent
+        anchors.margins: -4
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.flip()
     }
-    TapHandler { onTapped: root.flip() }
 }

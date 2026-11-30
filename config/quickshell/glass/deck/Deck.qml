@@ -112,16 +112,6 @@ Scope {
                     border { width: 1; color: Theme.s3 }
                     clip: true
 
-                    // Top specular light hairline
-                    Rectangle {
-                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                        anchors.margins: 4
-                        height: 1
-                        color: Theme.specular
-                        opacity: 0.8
-                        radius: 24
-                    }
-
                     // Dynamic Specular Cursor Glow
                     SpecularGlow {
                         glowRadius: 130
@@ -659,16 +649,19 @@ Scope {
                     }
 
                     // Time display
-                    Row {
+                    Item {
                         width: parent.width
+                        height: deckPosLabel.implicitHeight
                         Text {
+                            id: deckPosLabel
+                            anchors.left: parent.left
                             text: Media.time(Media.position)
                             font.family: Theme.ui; font.pixelSize: 10
                             color: Theme.sub
                         }
-                        Item { width: parent.width - 80; height: 1 }
                         Text {
-                            text: Media.player?.lengthSupported ? Media.time(Media.player.length) : "--:--"
+                            anchors.right: parent.right
+                            text: (Media.player && Media.player.lengthSupported) ? Media.time(Media.player.length) : "--:--"
                             font.family: Theme.ui; font.pixelSize: 10
                             color: Theme.sub
                         }

@@ -134,15 +134,6 @@ PanelWindow {
             border.width: 2
             border.color: Theme.specular
 
-            // Top specular catch
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                height: 2
-                radius: 1
-                color: Theme.specular
-                opacity: 0.9
-            }
-
             // Crosshair / Pointer Target Reticle
             Rectangle {
                 anchors.centerIn: parent

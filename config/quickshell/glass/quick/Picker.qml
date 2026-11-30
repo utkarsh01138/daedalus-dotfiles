@@ -14,7 +14,7 @@ Rectangle {
     readonly property bool isWifi: kind === "wifi"
     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var bt: Bluetooth.defaultAdapter
-    readonly property bool on: isWifi ? Networking.wifiEnabled : bt?.enabled ?? false
+    readonly property bool on: isWifi ? Networking.wifiEnabled : ((bt && bt.enabled) ? true : false)
     // сеть со страницей входа: сам портал (и снятие vpn) открывает Vpn, здесь — открыть его снова, если вкладку закрыли
     readonly property bool portal: Networking.connectivity === NetworkConnectivity.Portal
 
@@ -57,16 +57,24 @@ Rectangle {
         ask = o;
     }
 
-    visible: kind === "wifi" || kind === "bt"
-    height: list.height + 32
-    radius: Theme.corner(30)
-    color: Theme.s2
+    readonly property bool expanded: kind === "wifi" || kind === "bt"
+
+    visible: height > 1
+    height: expanded ? (list.height + 24) : 0
+    opacity: Math.min(1.0, height / 36)
+    clip: true
+    radius: 18
+    color: Theme.light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(255, 255, 255, 0.07)
+    border.width: 1
+    border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(255, 255, 255, 0.12)
+
+    Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.16, 1.0, 0.3, 1.0] } }
 
     Column {
         id: list
-        x: 16
-        y: 16
-        width: parent.width - 32
+        x: 12
+        y: 12
+        width: parent.width - 24
         spacing: 4
 
         Item {
@@ -77,7 +85,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: !root.on ? `${root.isWifi ? "wi-fi" : "bluetooth"} · off`
                     : root.ask ? "password"
-                    : root.isWifi ? `networks · ${root.nets.length}` : `devices · ${root.bt?.discovering ? "searching" : root.devs.length}`
+                    : root.isWifi ? `networks · ${root.nets.length}` : `devices · ${(root.bt && root.bt.discovering) ? "searching" : root.devs.length}`
             }
             Lb {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -100,23 +108,23 @@ Rectangle {
                 readonly property bool on: o.connected
                 readonly property bool busy: root.isWifi ? o.stateChanging : o.pairing || o.state === BluetoothDeviceState.Connecting || o.state === BluetoothDeviceState.Disconnecting
                 width: list.width
-                height: 56
-                radius: Theme.corner(28)
-                color: hov.hovered ? Theme.s3 : "transparent"
+                height: 46
+                radius: 14
+                color: hov.hovered ? (Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.10)) : "transparent"
 
                 Rectangle {
                     id: ic
                     x: 6
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 44
-                    height: 44
-                    radius: 22
-                    color: row.on ? Theme.fg : Theme.s3
+                    width: 34
+                    height: 34
+                    radius: 17
+                    color: row.on ? "#FFFFFF" : (Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12))
                     Icon {
                         anchors.centerIn: parent
                         text: root.isWifi ? root.bars(row.o) : root.btIcon(row.o.icon)
-                        font.pixelSize: 19
-                        color: row.on ? Theme.ink : Theme.fg
+                        font.pixelSize: 15
+                        color: row.on ? "#007AFF" : Theme.fg
                         // идёт соединение — иконка дышит
                         SequentialAnimation on opacity {
                             running: row.busy
@@ -128,8 +136,8 @@ Rectangle {
                     }
                 }
                 Column {
-                    anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                    Text { textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; text: row.o.name || row.o.address; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } color: Theme.fg }
+                    anchors { left: ic.right; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    Text { textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; text: row.o.name || row.o.address; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold } color: Theme.fg }
                     Lb {
                         px: 10
                         text: root.isWifi

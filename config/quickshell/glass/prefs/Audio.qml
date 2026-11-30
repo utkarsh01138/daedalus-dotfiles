@@ -1,187 +1,256 @@
 import QtQuick
 import Quickshell.Services.Pipewire
 import qs
-import qs.components
 
-// AUDIO page of prefs. Output and input side by side: a volume ring, mute, a live level row, then every
-// device on the machine. The white pill is the default; click or ←→ moves it (Pipewire.preferredDefault*,
-// which wireplumber remembers across reboots)
-Row {
+// Sound page for macOS-style System Settings: Output & Input cards with volume slider, mute switch, live peak bar, and device selector.
+Column {
     id: root
 
-    property bool live: true // the meters capture only while the page is on screen
+    property bool live: true
     readonly property var outs: devs(true)
     readonly property var ins: devs(false)
-    readonly property string caption: `audio · pipewire · ${outs.length} out · ${ins.length} in`
+    readonly property string caption: `${outs.length} outputs · ${ins.length} inputs`
 
-    // hardware only (no app streams), grouped by card: "SSL 2+" + "Line Outputs 1/L + 2/R".
-    // A duplex node (a virtual mic-and-speaker) is a sink and a source at once — it goes in both lists
     function devs(out) {
-        return Pipewire.nodes.values.filter(n => n.audio && !n.isStream && (out ? n.isSink : n.type & PwNodeType.Source))
+        return Pipewire.nodes.values.filter(n => n.audio && !n.isStream && (out ? n.isSink : (n.type & PwNodeType.Source)))
             .map(n => Object.assign({ node: n }, split(n)))
             .sort((a, b) => a.card.localeCompare(b.card) || a.port.localeCompare(b.port));
     }
+
     function split(n) {
-        const d = n.description || n.name, nick = (n.nickname || "").replace(/ #\d+$/, "");
+        const d = n.description || n.name;
+        const nick = (n.nickname || "").replace(/ #\d+$/, "");
         if (nick && d.startsWith(nick + " ")) return { card: nick, port: d.slice(nick.length + 1) };
-        // HDMI: "GA102 … Digital Stereo (HDMI 2) [ED340CU S3]" — the monitor is the name
         const bus = d.match(/\(((?:HDMI|DP)[^)]*)\)/);
         if (nick && d.includes(`[${nick}]`)) return { card: bus ? bus[1] : "", port: nick };
         return { card: "", port: d };
     }
 
-    spacing: 70
+    spacing: 18
 
-    Side { out: true; label: "output"; node: Sys.sink; list: root.outs } // Sys tracks both
-    Side { out: false; label: "input"; node: Sys.mic; list: root.ins }
+    Side { out: true; label: "Output"; glyph: "\u{F057E}"; node: Sys.sink; list: root.outs }
+    Side { out: false; label: "Input"; glyph: "\u{F036C}"; node: Sys.mic; list: root.ins }
 
-    component Side: Column {
+    component Side: PrefsCard {
         id: side
         required property bool out
         required property string label
-        required property var node // the default device
+        required property string glyph
+        required property var node
         required property var list
+
         readonly property int cur: list.findIndex(d => d.node === node)
+        readonly property bool hasAudio: !!(side.node && side.node.audio)
+        readonly property real volPct: hasAudio ? Math.round(side.node.audio.volume * 100) : 0
+        readonly property bool isMuted: hasAudio ? !!side.node.audio.muted : false
+
         function pick(i) {
-            const n = list[(i + list.length) % list.length]?.node;
+            if (!list.length) return;
+            const entry = list[(i + list.length) % list.length];
+            const n = entry ? entry.node : null;
             if (!n) return;
             if (out) Pipewire.preferredDefaultAudioSink = n;
             else Pipewire.preferredDefaultAudioSource = n;
         }
 
-        width: 470
-        spacing: 26
+        heading: side.label
 
-        // no node while hidden — no capture stream, whichever binding Qt sets first
+        // Peak meter capture active only while Sound pane is visible
         PwNodePeakMonitor { id: peak; node: root.live ? side.node : null; onNodeChanged: side.lv = 0 }
-        // peak is ∛amplitude, so dB = 60·log10(peak); the row shows -60…0 dB → 1 + log10(peak). Above 1 when the node's
-        // volume is software (quickshell divides by it). Jumps up on a peak, falls back slowly on the timer so a word stays
-        // readable: in silence peak sits at 0 and peakChanged never fires
         readonly property real at: Math.max(0, Math.min(1, 1 + Math.log10(peak.peak)))
         property real lv: 0
         onAtChanged: lv = Math.max(lv, at)
         Timer { interval: 33; repeat: true; running: root.live && side.lv > 0; onTriggered: side.lv = Math.max(side.at, side.lv - 0.03) }
 
-        Row {
-            spacing: 36
-            Dial {
-                enabled: !!side.node?.audio
-                size: 200
-                n: 48
-                live: true
-                label: side.label
-                value: Math.round((side.node?.audio?.volume ?? 0) * 100)
-                onMoved: v => {
-                    if (side.out) side.node.audio.muted = false; // the mic stays muted: its gain isn't a reason to open it
-                    side.node.audio.volume = v / 100;
-                }
-            }
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 22
-                Toggle {
-                    enabled: !!side.node?.audio
-                    width: 200
-                    text: "mute"
-                    on: side.node?.audio?.muted ?? false
-                    onFlip: side.node.audio.muted = !side.node.audio.muted
-                }
-                // level: 12 dots — 10 white, then 2 red from -7.5 dB, close to clipping
-                Column {
+        content: [
+            // Row 1: Volume slider + Mute switch
+            Item {
+                width: parent.width
+                height: 56
+
+                Row {
+                    anchors { left: parent.left; right: muteCtl.left; leftMargin: 14; rightMargin: 16; verticalCenter: parent.verticalCenter }
                     spacing: 12
-                    Row {
-                        spacing: 7
-                        Seg { n: 10; spacing: 7; width: 163; height: 10; f: side.lv * 1.2 }
-                        Seg { n: 2; spacing: 7; width: 27; height: 10; f: side.lv * 6 - 5; on: Theme.red }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: side.isMuted ? (side.out ? "\u{F0581}" : "\u{F036D}") : side.glyph
+                        font.family: Theme.nf
+                        font.pixelSize: 16
+                        color: side.isMuted ? Theme.red : Theme.cyan
                     }
-                    Lb { text: side.node?.audio?.muted ? "level · muted" : "level"; px: 10 }
+
+                    Dial {
+                        width: parent.width - 28
+                        anchors.verticalCenter: parent.verticalCenter
+                        enabled: side.hasAudio
+                        live: true
+                        unit: "%"
+                        value: side.volPct
+                        onMoved: v => {
+                            if (!side.hasAudio) return;
+                            if (side.out) side.node.audio.muted = false;
+                            side.node.audio.volume = v / 100;
+                        }
+                    }
                 }
-            }
-        }
 
-        // devices: a vertical Pick — the white pill slides to the default. Eight rows fit; more (virtual sinks, OBS,
-        // loopbacks) scroll, or the list runs over the hints and off the canvas
-        Rectangle {
-            id: box
-            width: side.width
-            height: Math.min(8, Math.max(1, side.list.length)) * 56 + 12
-            radius: Theme.corner(34)
-            color: Theme.s1
-            border { width: 1; color: box.activeFocus ? Theme.fg : Theme.s2 }
-            activeFocusOnTab: true
-            Keys.onPressed: e => {
-                if (e.key === Qt.Key_Left) side.pick(Math.max(side.cur, 0) - 1);
-                else if (e.key === Qt.Key_Right || e.key === Qt.Key_Space) side.pick(side.cur + 1);
-                else return;
-                e.accepted = true;
-            }
+                Row {
+                    id: muteCtl
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 8
 
-            Lb { visible: !side.list.length; anchors.centerIn: parent; text: "no devices"; px: 10 }
-            Flickable {
-                id: rows
-                anchors { fill: parent; topMargin: 6; bottomMargin: 6 }
-                clip: true
-                contentHeight: side.list.length * 56
-                boundsBehavior: Flickable.StopAtBounds
-                // ←→ or a new default off screen — scroll just enough to show it
-                readonly property int cur: side.cur
-                onCurChanged: if (cur >= 0) contentY = Math.max(Math.min(contentY, cur * 56), (cur + 1) * 56 - height)
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Mute"
+                        font.family: Theme.ui
+                        font.pixelSize: 12
+                        color: Theme.sub
+                    }
+                    Toggle {
+                        enabled: side.hasAudio
+                        on: side.isMuted
+                        onFlip: { if (side.hasAudio) side.node.audio.muted = !side.node.audio.muted; }
+                    }
+                }
+
                 Rectangle {
-                    visible: side.cur >= 0
-                    x: 6
-                    y: Math.max(side.cur, 0) * 56 // from -1 it shows up in place, not flying in from above
-                    width: box.width - 12
-                    height: 56
-                    radius: Theme.corner(28)
-                    color: Theme.fg
-                    Behavior on y { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14 }
+                    height: 1
+                    color: Theme.light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(255, 255, 255, 0.07)
                 }
+            },
+
+            // Row 2: Live signal peak bar
+            Item {
+                width: parent.width
+                height: 40
+
+                Text {
+                    id: lvlLbl
+                    anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                    text: side.isMuted ? "Signal (muted)" : (side.out ? "Output Level" : "Input Level")
+                    font.family: Theme.ui
+                    font.pixelSize: 12
+                    color: Theme.sub
+                }
+
+                Row {
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    spacing: 4
+
+                    Repeater {
+                        model: 16
+                        Rectangle {
+                            required property int index
+                            readonly property bool lit: (index + 1) / 16 <= side.lv
+                            width: 12
+                            height: 6
+                            radius: 3
+                            color: lit
+                                ? (index >= 13 ? Theme.red : Theme.cyan)
+                                : (Theme.light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(255, 255, 255, 0.12))
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: side.list.length > 0
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14 }
+                    height: 1
+                    color: Theme.light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(255, 255, 255, 0.07)
+                }
+            },
+
+            // Row 3: Selectable Hardware Device List
+            Column {
+                width: parent.width
+                spacing: 2
+
+                Text {
+                    visible: !side.list.length
+                    width: parent.width
+                    height: 38
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "No hardware devices detected"
+                    font.family: Theme.ui
+                    font.pixelSize: 12
+                    color: Theme.mute
+                }
+
                 Repeater {
                     model: side.list
+
                     Item {
                         id: dv
                         required property var modelData
                         required property int index
-                        readonly property bool on: index === side.cur
-                        x: 6
-                        y: index * 56
-                        width: box.width - 12
-                        height: 56
+                        readonly property bool active: index === side.cur
+
+                        width: parent.width
+                        height: 40
 
                         Rectangle {
-                            x: 24
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 8
-                            height: 8
-                            radius: 4
-                            color: dv.on ? Theme.ink : Theme.s3
-                        }
-                        Text {
-                            anchors { left: parent.left; leftMargin: 50; right: card.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                            elide: Text.ElideMiddle // long ALSA names differ at the end: "… (HDMI 2)"
-                            text: dv.modelData.port
-                            textFormat: Text.PlainText
-                            font { family: Theme.ui; pixelSize: 19 }
-                            color: dv.on ? Theme.ink : Theme.grey
-                            Behavior on color { ColorAnimation { duration: Theme.t } }
-                        }
-                        Lb {
-                            id: card
-                            anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
-                            text: dv.modelData.card
-                            px: 10
-                            color: dv.on ? Theme.ink : Theme.mute
-                        }
-                        TapHandler {
-                            onTapped: {
-                                box.forceActiveFocus();
-                                side.pick(dv.index);
+                            anchors { fill: parent; leftMargin: 6; rightMargin: 6; topMargin: 2; bottomMargin: 2 }
+                            radius: 9
+                            color: dv.active
+                                ? (Theme.light ? Qt.rgba(0, 122 / 255, 1, 0.12) : Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.14))
+                                : (hovDev.containsMouse ? (Theme.light ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(255, 255, 255, 0.05)) : "transparent")
+
+                            // Selection radio ring
+                            Rectangle {
+                                id: rad
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: dv.active ? Theme.cyan : "transparent"
+                                border.width: dv.active ? 0 : 1.5
+                                border.color: Theme.mute
+
+                                Rectangle {
+                                    visible: dv.active
+                                    anchors.centerIn: parent
+                                    width: 5
+                                    height: 5
+                                    radius: 2.5
+                                    color: "#FFFFFF"
+                                }
+                            }
+
+                            Text {
+                                anchors { left: rad.right; leftMargin: 10; right: cardTag.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                elide: Text.ElideMiddle
+                                text: dv.modelData.port
+                                textFormat: Text.PlainText
+                                font.family: Theme.ui
+                                font.pixelSize: 12
+                                font.weight: dv.active ? Font.DemiBold : Font.Normal
+                                color: dv.active ? Theme.fg : Theme.sub
+                            }
+
+                            Text {
+                                id: cardTag
+                                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                text: dv.modelData.card
+                                font.family: Theme.ui
+                                font.pixelSize: 11
+                                color: Theme.mute
+                            }
+
+                            MouseArea {
+                                id: hovDev
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: side.pick(dv.index)
                             }
                         }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
             }
-        }
+        ]
     }
 }

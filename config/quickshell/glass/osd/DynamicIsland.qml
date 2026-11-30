@@ -223,7 +223,7 @@ PanelWindow {
             return height / 2;
         }
 
-        color: (root.mode === "idle") ? (hovArea.containsMouse ? Theme.s2 : Theme.s1) : Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.94)
+        color: (root.mode === "idle") ? (hovArea.containsMouse ? Theme.s1 : Theme.s1) : Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.88)
         border.width: 1
         border.color: hovArea.containsMouse ? Theme.cyan : (root.mode === "idle" ? Theme.s3 : Qt.rgba(255, 255, 255, 0.20))
         clip: true
@@ -265,7 +265,7 @@ PanelWindow {
             }
             onClicked: {
                 if (root.mode === "idle") {
-                    Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.global(\"shell:mission\")"]);
+                    Hyprland.dispatch('hl.dsp.global("shell:mission")');
                 } else if (root.mode === "compact-media") {
                     root.mode = "expanded-media";
                 } else if (root.mode === "notif") {
@@ -275,9 +275,9 @@ PanelWindow {
             }
             onWheel: wheel => {
                 if (wheel.angleDelta.y > 0) {
-                    Quickshell.execDetached(["hyprctl", "dispatch", "workspace", "m-1"]);
+                    Hyprland.dispatch('hl.dsp.focus({ workspace = "m-1" })');
                 } else if (wheel.angleDelta.y < 0) {
-                    Quickshell.execDetached(["hyprctl", "dispatch", "workspace", "m+1"]);
+                    Hyprland.dispatch('hl.dsp.focus({ workspace = "m+1" })');
                 }
             }
         }
@@ -319,7 +319,7 @@ PanelWindow {
                         anchors.fill: parent
                         anchors.margins: -5
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: Quickshell.execDetached(["hyprctl", "dispatch", "workspace", String(dotItem.wsId)])
+                        onClicked: Hyprland.dispatch(`hl.dsp.focus({ workspace = "${dotItem.wsId}" })`)
                     }
                 }
             }
@@ -520,20 +520,24 @@ PanelWindow {
                     }
                 }
 
-                Row {
+                Item {
                     width: parent.width
+                    height: posTimeLabel.implicitHeight
+
                     Text {
+                        id: posTimeLabel
+                        anchors.left: parent.left
                         text: Media.time(Media.position)
                         font.family: Theme.mono
                         font.pixelSize: 9
-                        color: Qt.rgba(255, 255, 255, 0.60)
+                        color: Theme.sub
                     }
-                    Item { width: Math.max(10, parent.width - 70) }
                     Text {
+                        anchors.right: parent.right
                         text: (Media.player && Media.player.lengthSupported) ? Media.time(Media.player.length) : "--:--"
                         font.family: Theme.mono
                         font.pixelSize: 9
-                        color: Qt.rgba(255, 255, 255, 0.60)
+                        color: Theme.sub
                     }
                 }
             }

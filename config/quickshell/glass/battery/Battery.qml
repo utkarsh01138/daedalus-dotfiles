@@ -68,16 +68,6 @@ PanelWindow {
         opacity: root.t
         clip: true
 
-        // Top specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 4
-            height: 1
-            color: Theme.specular
-            opacity: 0.8
-            radius: 18
-        }
-
         SpecularGlow {
             glowRadius: 100
             maxOpacity: 0.55

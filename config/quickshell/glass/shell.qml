@@ -76,13 +76,13 @@ ShellRoot {
                 quickOpen: quick.open
                 deckOpen: Sys.deckOpen
                 calOpen: cal.open
-                onWifiClicked: quick.openWith("wifi")
-                onBluetoothClicked: quick.openWith("bt")
-                onBatteryClicked: batteryPanel.toggle()
-                onMarkClicked: launcher.toggle()
-                onTrayClicked: quick.toggle()
-                onPowerClicked: prefs.open()
-                onClockClicked: widgetDrawer.toggle()
+                onWifiClicked: { launcher.close(); quick.openWith("wifi"); }
+                onBluetoothClicked: { launcher.close(); quick.openWith("bt"); }
+                onBatteryClicked: { quick.close(); launcher.close(); batteryPanel.toggle(); }
+                onMarkClicked: { quick.close(); launcher.toggle(); }
+                onTrayClicked: { launcher.close(); quick.toggle(); }
+                onPowerClicked: { quick.close(); launcher.close(); prefs.open(); }
+                onClockClicked: { quick.close(); launcher.close(); widgetDrawer.toggle(); }
                 onDeckClicked: deck.toggle()
                 onClipClicked: clip.toggle()
                 onCharmsClicked: charms.toggle()
@@ -131,7 +131,7 @@ ShellRoot {
         depth: 4
         rescaleSize: 64
         onColorsChanged: {
-            if (!colors.length) return;
+            if (!colors.length || typeof Theme.pick !== "function") return;
             const t = Theme.pick(colors);
             if (t.join() === Theme.state.tones.join()) return;
             Theme.state.tones = t;

@@ -94,16 +94,6 @@ PanelWindow {
         scale: 0.90 + 0.10 * root.t
         transformOrigin: Item.BottomRight
 
-        // Top specular hairline refraction
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 2
-            height: 1
-            color: Theme.specular
-            opacity: 0.9
-            radius: 18
-        }
-
         // --- Header Bar ---
         Rectangle {
             id: header

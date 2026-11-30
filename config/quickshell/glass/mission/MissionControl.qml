@@ -33,6 +33,19 @@ PanelWindow {
         filterQuery = "";
     }
 
+    // Dispatch focuswindow slightly after closing so Hyprland has released Exclusive keyboard focus from this overlay
+    Timer {
+        id: focusT
+        property string addr: ""
+        interval: 90
+        onTriggered: {
+            if (!addr) return;
+            const hex = addr.startsWith("0x") ? addr : ("0x" + addr);
+            Hyprland.dispatch(`hl.dsp.focus({ window = "address:${hex}" })`);
+            addr = "";
+        }
+    }
+
     visible: t > 0
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
@@ -46,7 +59,7 @@ PanelWindow {
 
     function findWaylandToplevel(modelData) {
         if (!modelData) return null;
-        const cls = (modelData.lastIpcObject?.class ?? "").toLowerCase();
+        const cls = ((modelData.lastIpcObject && modelData.lastIpcObject.class) ? modelData.lastIpcObject.class : "").toLowerCase();
         const title = (modelData.title ?? "").toLowerCase();
         const tls = ToplevelManager.toplevels.values;
         let match = tls.find(w => {
@@ -87,9 +100,9 @@ PanelWindow {
     // Active windows across all workspaces, filtered by query
     readonly property var activeWindows: {
         const tops = Hyprland.toplevels.values.filter(t => {
-            const cls = (t.lastIpcObject?.class ?? "").toLowerCase();
+            const cls = ((t.lastIpcObject && t.lastIpcObject.class) ? t.lastIpcObject.class : "").toLowerCase();
             const title = (t.title ?? "").toLowerCase();
-            const wsId = t.workspace?.id ?? 0;
+            const wsId = (t.workspace && t.workspace.id) ? t.workspace.id : 0;
             if (wsId <= 0 || cls === "" || cls.includes("quickshell")) return false;
             if (!root.filterQuery) return true;
             const q = root.filterQuery.toLowerCase();
@@ -98,8 +111,8 @@ PanelWindow {
 
         // Sort by workspace, then title
         return tops.sort((a, b) => {
-            const wa = a.workspace?.id ?? 99;
-            const wb = b.workspace?.id ?? 99;
+            const wa = (a.workspace && a.workspace.id) ? a.workspace.id : 99;
+            const wb = (b.workspace && b.workspace.id) ? b.workspace.id : 99;
             if (wa !== wb) return wa - wb;
             return (a.title ?? "").localeCompare(b.title ?? "");
         });
@@ -117,66 +130,79 @@ PanelWindow {
             onClicked: root.close()
         }
 
-        // --- Top Workspace Strip (Desktop 1, Desktop 2...) ---
+        // --- Compact Current Desktop Indicator ---
         Rectangle {
             id: topBar
-            anchors { top: parent.top; topMargin: 16; horizontalCenter: parent.horizontalCenter }
-            height: 48
-            width: Math.min(parent.width - 60, wsRow.implicitWidth + 32)
-            radius: 24
+            anchors { top: parent.top; topMargin: 18; horizontalCenter: parent.horizontalCenter }
+            height: 36
+            width: curWsRow.implicitWidth + 28
+            radius: 18
             color: Theme.s1
             border.width: 1
             border.color: Theme.s3
 
-            // Top specular hairline
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; top: parent.top }
-                anchors.margins: 4
-                height: 1
-                color: Theme.specular
-                opacity: 0.8
-                radius: 24
-            }
-
             Row {
-                id: wsRow
+                id: curWsRow
                 anchors.centerIn: parent
-                spacing: 8
+                spacing: 10
 
-                Repeater {
-                    model: root.activeWorkspaces
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+
                     Rectangle {
-                        id: wsPill
-                        required property var modelData
-                        height: 32
-                        width: wsPillContent.implicitWidth + 24
-                        radius: 16
-                        readonly property bool isCurrent: modelData.id === (Hyprland.focusedMonitor?.activeWorkspace?.id ?? -1)
-                        color: isCurrent ? Qt.rgba(112 / 255, 192 / 255, 208 / 255, 0.22) : hovWs.containsMouse ? Qt.rgba(255, 255, 255, 0.12) : Qt.rgba(255, 255, 255, 0.05)
-                        border.width: 1
-                        border.color: isCurrent ? Theme.cyan : Qt.rgba(255, 255, 255, 0.10)
+                        width: 7
+                        height: 7
+                        radius: 3.5
+                        color: Theme.cyan
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
 
-                        Row {
-                            id: wsPillContent
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                text: `Desktop ${wsPill.modelData.id}`
-                                font.family: Theme.ui
-                                font.pixelSize: 12
-                                font.weight: wsPill.isCurrent ? Font.Bold : Font.Medium
-                                color: wsPill.isCurrent ? Theme.cyan : Theme.fg
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
+                    Text {
+                        readonly property int curId: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.activeWorkspace) ? Hyprland.focusedMonitor.activeWorkspace.id : 1
+                        text: `Desktop ${curId}`
+                        font.family: Theme.ui
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: Theme.fg
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
 
-                        MouseArea {
-                            id: hovWs
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                Quickshell.execDetached(["hyprctl", "dispatch", "workspace", `${wsPill.modelData.id}`]);
+                Rectangle {
+                    width: 1
+                    height: 12
+                    color: Theme.s3
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.activeWorkspaces.length > 1
+                }
+
+                // Minimal workspace indicator dots (no repetitive "Desktop 1 Desktop 2..." pills)
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    visible: root.activeWorkspaces.length > 1
+
+                    Repeater {
+                        model: root.activeWorkspaces
+                        Rectangle {
+                            id: wsDot
+                            required property var modelData
+                            readonly property bool isCurrent: (Hyprland.focusedMonitor && Hyprland.focusedMonitor.activeWorkspace) ? (modelData.id === Hyprland.focusedMonitor.activeWorkspace.id) : false
+                            width: isCurrent ? 14 : 6
+                            height: 6
+                            radius: 3
+                            color: isCurrent ? Theme.cyan : (hovWsDot.containsMouse ? Theme.fg : Qt.rgba(1, 1, 1, 0.28))
+
+                            Behavior on width { NumberAnimation { duration: 160 } }
+
+                            MouseArea {
+                                id: hovWsDot
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Hyprland.dispatch(`hl.dsp.focus({ workspace = "${wsDot.modelData.id}" })`)
                             }
                         }
                     }
@@ -244,7 +270,7 @@ PanelWindow {
                             width: gridArea.cardWidth
                             height: gridArea.cardHeight
                             radius: 16
-                            color: Theme.s2
+                            color: Theme.light ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(20 / 255, 24 / 255, 34 / 255, 0.74)
                             border.width: hovWin.containsMouse ? 1.5 : 1
                             border.color: hovWin.containsMouse ? Theme.cyan : Theme.s3
 
@@ -252,23 +278,14 @@ PanelWindow {
                             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
                             Behavior on border.color { ColorAnimation { duration: 180 } }
 
-                            // Top specular catch
-                            Rectangle {
-                                anchors { left: parent.left; right: parent.right; top: parent.top }
-                                anchors.margins: 2
-                                height: 1
-                                color: Theme.specular
-                                opacity: 0.9
-                                radius: 16
-                            }
-
                             // Card Header: Traffic Light close + App icon + class + workspace badge
                             Rectangle {
                                 id: cardHeader
+                                z: 2
                                 anchors { top: parent.top; left: parent.left; right: parent.right }
                                 height: 38
                                 radius: 16
-                                color: Qt.rgba(255, 255, 255, 0.04)
+                                color: Theme.light ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(255, 255, 255, 0.04)
 
                                 Row {
                                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
@@ -294,10 +311,14 @@ PanelWindow {
                                         MouseArea {
                                             id: hovCloseWin
                                             anchors.fill: parent
+                                            anchors.margins: -4
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                Quickshell.execDetached(["hyprctl", "dispatch", "closewindow", "address:" + winCard.modelData.address]);
+                                                const rawAddr = String((winCard.modelData.lastIpcObject && winCard.modelData.lastIpcObject.address) ? winCard.modelData.lastIpcObject.address : (winCard.modelData.address || ""));
+                                                if (!rawAddr) return;
+                                                const hex = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr);
+                                                Hyprland.dispatch(`hl.dsp.window.close({ window = "address:${hex}" })`);
                                             }
                                         }
                                     }
@@ -306,7 +327,7 @@ PanelWindow {
                                     Image {
                                         width: 18
                                         height: 18
-                                        source: root.getAppIcon(winCard.modelData.lastIpcObject?.class)
+                                        source: root.getAppIcon(winCard.modelData.lastIpcObject ? winCard.modelData.lastIpcObject.class : "")
                                         fillMode: Image.PreserveAspectFit
                                         smooth: true
                                         anchors.verticalCenter: parent.verticalCenter
@@ -314,7 +335,7 @@ PanelWindow {
 
                                     // App Name / Class
                                     Text {
-                                        text: winCard.modelData.lastIpcObject?.class || "Window"
+                                        text: (winCard.modelData.lastIpcObject && winCard.modelData.lastIpcObject.class) ? winCard.modelData.lastIpcObject.class : "Window"
                                         font.family: Theme.ui
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -324,21 +345,21 @@ PanelWindow {
                                     }
                                 }
 
-                                // Workspace pill on the right
+                                // Compact workspace number pill on the right
                                 Rectangle {
                                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                                     height: 20
-                                    width: wsBadgeText.implicitWidth + 10
+                                    width: wsBadgeText.implicitWidth + 12
                                     radius: 10
-                                    color: Qt.rgba(255, 255, 255, 0.08)
+                                    color: Theme.s2
 
                                     Text {
                                         id: wsBadgeText
                                         anchors.centerIn: parent
-                                        text: `Desktop ${winCard.modelData.workspace?.id ?? 1}`
-                                        font.family: Theme.ui
+                                        text: String((winCard.modelData.workspace && winCard.modelData.workspace.id) ? winCard.modelData.workspace.id : 1)
+                                        font.family: Theme.mono
                                         font.pixelSize: 9
-                                        font.weight: Font.Medium
+                                        font.weight: Font.Bold
                                         color: Theme.sub
                                     }
                                 }
@@ -383,7 +404,7 @@ PanelWindow {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             width: 40
                                             height: 40
-                                            source: root.getAppIcon(winCard.modelData.lastIpcObject?.class)
+                                            source: root.getAppIcon(winCard.modelData.lastIpcObject ? winCard.modelData.lastIpcObject.class : "")
                                             fillMode: Image.PreserveAspectFit
                                             smooth: true
                                             opacity: 0.8
@@ -391,7 +412,7 @@ PanelWindow {
 
                                         Text {
                                             width: parent.width
-                                            text: winCard.modelData.title || winCard.modelData.lastIpcObject?.class || "Untitled"
+                                            text: winCard.modelData.title || (winCard.modelData.lastIpcObject ? winCard.modelData.lastIpcObject.class : "") || "Untitled"
                                             font.family: Theme.title
                                             font.pixelSize: 13
                                             font.weight: Font.Bold
@@ -416,16 +437,16 @@ PanelWindow {
                                 Rectangle {
                                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                                     height: 26
-                                    color: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.75)
+                                    color: Qt.rgba(13 / 255, 16 / 255, 23 / 255, 0.78)
 
                                     Text {
                                         anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                                         verticalAlignment: Text.AlignVCenter
-                                        text: winCard.modelData.title || winCard.modelData.lastIpcObject?.class || "Window"
+                                        text: winCard.modelData.title || (winCard.modelData.lastIpcObject ? winCard.modelData.lastIpcObject.class : "") || "Window"
                                         font.family: Theme.ui
                                         font.pixelSize: 11
                                         font.weight: Font.Medium
-                                        color: Theme.fg
+                                        color: "#FFFFFF"
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -437,7 +458,11 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + winCard.modelData.address]);
+                                    const rawAddr = String((winCard.modelData.lastIpcObject && winCard.modelData.lastIpcObject.address) ? winCard.modelData.lastIpcObject.address : (winCard.modelData.address || ""));
+                                    if (rawAddr) {
+                                        focusT.addr = rawAddr;
+                                        focusT.restart();
+                                    }
                                     root.close();
                                 }
                             }

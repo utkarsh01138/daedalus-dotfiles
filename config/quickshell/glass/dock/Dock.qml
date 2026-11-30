@@ -204,16 +204,6 @@ PanelWindow {
         border.color: Theme.s3
         clip: false
 
-        // Top-edge specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 6
-            height: 1
-            color: Theme.specular
-            opacity: 0.8
-            radius: 18
-        }
-
         // Dynamic Specular Cursor Glow along the shelf
         SpecularGlow {
             glowRadius: 100

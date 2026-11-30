@@ -73,16 +73,6 @@ PanelWindow {
             border.color: Theme.s3
             clip: true
 
-            // Top specular refraction catch
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; top: parent.top }
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                height: 1
-                color: Theme.specular
-                opacity: 0.8
-            }
-
             Row {
                 id: leftSection
                 anchors.centerIn: parent
@@ -214,16 +204,7 @@ PanelWindow {
             border.color: Theme.s3
             clip: true
 
-            // Top specular refraction catch
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; top: parent.top }
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                height: 1
-                color: Theme.specular
-                opacity: 0.8
-            }
-
+            // Top specular refraction catch — removed to prevent flat horizontal line artifacts across rounded corners
             Row {
                 id: rightSection
                 anchors.centerIn: parent
@@ -376,20 +357,53 @@ PanelWindow {
                     }
                 }
 
-                // Control Center Toggle Button
+                // Control Center Toggle Button (authentic macOS dual-switches icon)
                 Rectangle {
-                    width: 26
+                    width: 28
                     height: 22
-                    radius: 6
-                    color: root.quickOpen ? Qt.rgba(1, 1, 1, 0.20) : hovQuick.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent"
+                    radius: 11
+                    color: root.quickOpen ? Theme.cyan : (hovQuick.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
 
-                    Text {
+                    Column {
                         anchors.centerIn: parent
-                        text: "\u{F013}" // Sliders / toggles
-                        font.family: Theme.nf
-                        font.pixelSize: 12
-                        color: root.quickOpen ? Theme.cyan : Theme.fg
+                        spacing: 2
+
+                        // Top mini switch (knob on left)
+                        Rectangle {
+                            width: 12
+                            height: 5.5
+                            radius: 2.75
+                            color: "transparent"
+                            border.width: 1.1
+                            border.color: root.quickOpen ? Theme.ink : Theme.fg
+
+                            Rectangle {
+                                x: 1.5
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 3
+                                height: 3
+                                radius: 1.5
+                                color: root.quickOpen ? Theme.ink : Theme.fg
+                            }
+                        }
+
+                        // Bottom mini switch (knob on right)
+                        Rectangle {
+                            width: 12
+                            height: 5.5
+                            radius: 2.75
+                            color: root.quickOpen ? Theme.ink : Theme.fg
+
+                            Rectangle {
+                                anchors { right: parent.right; rightMargin: 1.5; verticalCenter: parent.verticalCenter }
+                                width: 3
+                                height: 3
+                                radius: 1.5
+                                color: root.quickOpen ? Theme.cyan : Theme.ink
+                            }
+                        }
                     }
+
                     MouseArea {
                         id: hovQuick
                         anchors.fill: parent
@@ -458,14 +472,6 @@ PanelWindow {
             border.color: Theme.s3
             clip: true
 
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; top: parent.top }
-                anchors.margins: 4
-                height: 1
-                color: Theme.specular
-                opacity: 0.7
-            }
-
             Column {
                 id: menuCol
                 x: 8
@@ -494,9 +500,9 @@ PanelWindow {
                                 { label: "New File Manager", icon: "\u{F024B}", badge: "⌘N", action: () => Quickshell.execDetached(["thunar"]) },
                                 { label: "Spotlight Search…", icon: "\u{F002}", badge: "⌘Space", action: () => root.markClicked() },
                                 { isDiv: true },
-                                { label: "Take Screenshot", icon: "\u{F0100}", badge: "Print", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.global(\"shell:shot\")"]) },
+                                { label: "Take Screenshot", icon: "\u{F0100}", badge: "Print", action: () => Hyprland.dispatch('hl.dsp.global("shell:shot")') },
                                 { isDiv: true },
-                                { label: "Close Active Window", icon: "\u{F0156}", badge: "⌘W", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "killactive"]) }
+                                { label: "Close Active Window", icon: "\u{F0156}", badge: "⌘W", action: () => Hyprland.dispatch('hl.dsp.window.close()') }
                             ];
                         }
                         if (root.activeMenu === "edit") {
@@ -504,12 +510,12 @@ PanelWindow {
                                 { label: "Clipboard History", icon: "\u{F00EA}", badge: "⌘V", action: () => root.clipClicked() },
                                 { label: "Emojis & Symbols", icon: "\u{F0118}", badge: "⌃⌘Space", action: () => root.charmsClicked() },
                                 { isDiv: true },
-                                { label: "Quick Note", icon: "\u{F02D}", badge: "⌥⌘N", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.global(\"shell:quickNote\")"]) }
+                                { label: "Quick Note", icon: "\u{F02D}", badge: "⌥⌘N", action: () => Hyprland.dispatch('hl.dsp.global("shell:quickNote")') }
                             ];
                         }
                         if (root.activeMenu === "view") {
                             return [
-                                { label: "Mission Control", icon: "\u{F009A}", badge: "⌃↑", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.global(\"shell:mission\")"]) },
+                                { label: "Mission Control", icon: "\u{F009A}", badge: "⌃↑", action: () => Hyprland.dispatch('hl.dsp.global("shell:mission")') },
                                 { label: "Control Center", icon: "\u{F013}", badge: "⌘A", action: () => root.trayClicked() },
                                 { label: "Dashboard Widgets", icon: "\u{F00A0}", badge: "⌘D", action: () => root.clockClicked() },
                                 { isDiv: true },
@@ -518,11 +524,11 @@ PanelWindow {
                         }
                         if (root.activeMenu === "window") {
                             return [
-                                { label: "Minimize", icon: "\u{F0068}", badge: "⌘M", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "movetoworkspacesilent", "special"]) },
-                                { label: "Zoom / Fullscreen", icon: "\u{F0067}", badge: "⌘F", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "fullscreen", "1"]) },
+                                { label: "Minimize", icon: "\u{F0068}", badge: "⌘M", action: () => Hyprland.dispatch('hl.dsp.window.move({ workspace = "special", silent = true })') },
+                                { label: "Zoom / Fullscreen", icon: "\u{F0067}", badge: "⌘F", action: () => Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "maximized" })') },
                                 { isDiv: true },
-                                { label: "Tile Left", icon: "\u{F0137}", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "movewindow", "l"]) },
-                                { label: "Tile Right", icon: "\u{F0138}", action: () => Quickshell.execDetached(["hyprctl", "dispatch", "movewindow", "r"]) }
+                                { label: "Tile Left", icon: "\u{F0137}", action: () => Hyprland.dispatch('hl.dsp.window.move({ direction = "l" })') },
+                                { label: "Tile Right", icon: "\u{F0138}", action: () => Hyprland.dispatch('hl.dsp.window.move({ direction = "r" })') }
                             ];
                         }
                         if (root.activeMenu === "help") {
@@ -594,8 +600,9 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
+                                    const act = modelData.action;
                                     root.activeMenu = "";
-                                    if (modelData.action) modelData.action();
+                                    if (act) act();
                                 }
                             }
                         }

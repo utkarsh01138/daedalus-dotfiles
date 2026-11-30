@@ -115,9 +115,9 @@ WlSessionLockSurface {
                     height: 24
                     width: batCapsule.implicitWidth + 16
                     radius: 12
-                    color: Qt.rgba(20 / 255, 26 / 255, 38 / 255, 0.85)
+                    color: Theme.s1
                     border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.25)
+                    border.color: Theme.s3
 
                     Row {
                         id: batCapsule
@@ -128,7 +128,7 @@ WlSessionLockSurface {
                             text: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? "\u{F0E7}" : "\u{F0079}"
                             font.family: Theme.nf
                             font.pixelSize: 12
-                            color: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? Theme.cyan : "#FFFFFF"
+                            color: (root.bat && root.bat.state === UPowerDeviceState.Charging) ? Theme.cyan : Theme.fg
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -136,7 +136,7 @@ WlSessionLockSurface {
                             font.family: Theme.ui
                             font.pixelSize: 12
                             font.weight: Font.Bold
-                            color: "#FFFFFF"
+                            color: Theme.fg
                         }
                     }
                 }
@@ -201,7 +201,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
-                                color: "#FFFFFF"
+                                color: Theme.fg
                             }
 
                             Row {
@@ -216,7 +216,7 @@ WlSessionLockSurface {
                                         font.family: Theme.ui
                                         font.pixelSize: 8
                                         font.weight: Font.Bold
-                                        color: Qt.rgba(255, 255, 255, 0.50)
+                                        color: Theme.mute
                                     }
                                 }
                             }
@@ -248,7 +248,7 @@ WlSessionLockSurface {
                                                 font.family: Theme.ui
                                                 font.pixelSize: 9
                                                 font.weight: isToday ? Font.Bold : Font.Normal
-                                                color: isToday ? Theme.bg : isCurrentMonth ? "#FFFFFF" : "transparent"
+                                                color: isToday ? "#FFFFFF" : isCurrentMonth ? Theme.fg : "transparent"
                                             }
                                         }
                                     }
@@ -272,7 +272,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                             }
 
                             Row {
@@ -291,7 +291,7 @@ WlSessionLockSurface {
                                     font.family: Theme.title
                                     font.pixelSize: 32
                                     font.weight: Font.Bold
-                                    color: "#FFFFFF"
+                                    color: Theme.fg
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -305,14 +305,14 @@ WlSessionLockSurface {
                                     font.family: Theme.ui
                                     font.pixelSize: 10
                                     font.weight: Font.DemiBold
-                                    color: "#FFFFFF"
+                                    color: Theme.fg
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: Weather.days.length > 0 ? `H: ${Math.round(Weather.days[0].max)}°  L: ${Math.round(Weather.days[0].min)}°` : "H: 26°  L: 18°"
                                     font.family: Theme.ui
                                     font.pixelSize: 9
-                                    color: Qt.rgba(255, 255, 255, 0.75)
+                                    color: Theme.sub
                                 }
                             }
                         }
@@ -340,7 +340,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -355,7 +355,7 @@ WlSessionLockSurface {
                                 width: parent.width - 8
                                 height: 3
                                 radius: 1.5
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     height: parent.height
@@ -377,7 +377,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -392,7 +392,7 @@ WlSessionLockSurface {
                                 width: parent.width - 8
                                 height: 3
                                 radius: 1.5
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     height: parent.height
@@ -414,7 +414,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
-                                color: Qt.rgba(255, 255, 255, 0.65)
+                                color: Theme.sub
                                 anchors.horizontalCenter: parent.horizontalCenter
                             }
                             Text {
@@ -430,7 +430,7 @@ WlSessionLockSurface {
                                 width: parent.width - 8
                                 height: 3
                                 radius: 1.5
-                                color: Qt.rgba(255, 255, 255, 0.15)
+                                color: Theme.s2
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 Rectangle {
                                     readonly property var rootDisk: SysStats.disks.find(d => d.mount === "/") ?? ({ used: 0.45 })
@@ -456,9 +456,9 @@ WlSessionLockSurface {
 
                         Rectangle {
                             width: 54; height: 54; radius: 12
-                            color: Qt.rgba(30 / 255, 38 / 255, 54 / 255, 0.90)
+                            color: Theme.s2
                             border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.22)
+                            border.color: Theme.s3
                             anchors.verticalCenter: parent.verticalCenter
                             clip: true
 
@@ -489,7 +489,7 @@ WlSessionLockSurface {
                                 font.family: Theme.ui
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
-                                color: "#FFFFFF"
+                                color: Theme.fg
                                 elide: Text.ElideRight
                             }
 
@@ -498,7 +498,7 @@ WlSessionLockSurface {
                                 text: Media.player?.trackArtist || "Daedalus Session"
                                 font.family: Theme.ui
                                 font.pixelSize: 10
-                                color: Qt.rgba(255, 255, 255, 0.70)
+                                color: Theme.sub
                                 elide: Text.ElideRight
                             }
 
@@ -584,8 +584,8 @@ WlSessionLockSurface {
                             Row {
                                 anchors.centerIn: parent
                                 spacing: 10
-                                Text { text: "\u{F0033}"; font.family: Theme.nf; font.pixelSize: 16; color: Qt.rgba(255, 255, 255, 0.5) }
-                                Text { text: "No Older Notifications"; font.family: Theme.ui; font.pixelSize: 12; color: Qt.rgba(255, 255, 255, 0.6) }
+                                Text { text: "\u{F0033}"; font.family: Theme.nf; font.pixelSize: 16; color: Theme.mute }
+                                Text { text: "No Older Notifications"; font.family: Theme.ui; font.pixelSize: 12; color: Theme.sub }
                             }
                         }
 
@@ -615,7 +615,7 @@ WlSessionLockSurface {
                                         font.family: Theme.ui
                                         font.pixelSize: 12
                                         font.weight: Font.Bold
-                                        color: "#FFFFFF"
+                                        color: Theme.fg
                                         elide: Text.ElideRight
                                     }
                                     Text {
@@ -623,7 +623,7 @@ WlSessionLockSurface {
                                         text: modelData.body || ""
                                         font.family: Theme.ui
                                         font.pixelSize: 10
-                                        color: Qt.rgba(255, 255, 255, 0.85)
+                                        color: Theme.sub
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 2
                                         elide: Text.ElideRight
@@ -637,7 +637,7 @@ WlSessionLockSurface {
         }
 
         // =====================================================================
-        // 3. VISIONOS FROSTED GLASS PASSWORD AUTHENTICATION PILL (Bottom Anchor)
+        // 3. SMOKED CHARCOAL PASSWORD AUTHENTICATION PILL (Bottom Anchor)
         // =====================================================================
         Column {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 26 }
@@ -650,23 +650,13 @@ WlSessionLockSurface {
                 width: Math.max(300, 70 + root.auth.buffer.length * 20)
                 height: 48
                 radius: 24
-                color: Qt.rgba(20 / 255, 26 / 255, 38 / 255, 0.88)
+                color: Theme.light ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, 0.85) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, 0.78)
                 border.width: 1
-                border.color: root.auth.fail ? Theme.red : root.auth.buffer.length > 0 ? Theme.cyan : Qt.rgba(255, 255, 255, 0.22)
+                border.color: root.auth.fail ? Theme.red : root.auth.buffer.length > 0 ? Theme.cyan : Theme.s3
                 clip: true
 
                 Behavior on border.color { ColorAnimation { duration: 180 } }
                 Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-
-                // Top specular hairline
-                Rectangle {
-                    anchors { left: parent.left; right: parent.right; top: parent.top }
-                    anchors.margins: 2
-                    height: 1.5
-                    radius: parent.radius
-                    color: "#FFFFFF"
-                    opacity: 0.55
-                }
 
                 // Password Empty Placeholder
                 Row {
@@ -679,7 +669,7 @@ WlSessionLockSurface {
                         text: "\u{F023}" // Lock glyph
                         font.family: Theme.nf
                         font.pixelSize: 13
-                        color: Qt.rgba(255, 255, 255, 0.60)
+                        color: Theme.sub
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -687,7 +677,7 @@ WlSessionLockSurface {
                         font.family: Theme.ui
                         font.pixelSize: 12
                         font.weight: Font.Medium
-                        color: Qt.rgba(255, 255, 255, 0.60)
+                        color: Theme.sub
                     }
                 }
 
@@ -704,7 +694,7 @@ WlSessionLockSurface {
                             required property int index
                             anchors.verticalCenter: parent.verticalCenter
                             width: 10; height: 10; radius: 5
-                            color: root.auth.fail ? Theme.red : "#FFFFFF"
+                            color: root.auth.fail ? Theme.red : Theme.fg
                             opacity: root.auth.busy && Math.abs(root.wave * (typedDots.count + 2) - 1 - index) > 1.2 ? 0.35 : 1.0
 
                             NumberAnimation on scale { from: 0.3; to: 1.0; duration: 150; easing.type: Easing.OutBack }
@@ -750,28 +740,13 @@ WlSessionLockSurface {
         }
     }
 
-    // VisionOS / iPadOS Glass Card for Lock Screen Widgets
+    // Smoked Charcoal / Milk Glass Card for Lock Screen Widgets (syncs with Control Center & Spotlight)
     component LockCard: Rectangle {
         id: lCard
         radius: 18
-        color: Qt.rgba(16 / 255, 22 / 255, 34 / 255, 0.75)
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(36 / 255, 46 / 255, 66 / 255, 0.82) }
-            GradientStop { position: 0.25; color: Qt.rgba(22 / 255, 28 / 255, 42 / 255, 0.76) }
-            GradientStop { position: 1.0; color: Qt.rgba(13 / 255, 17 / 255, 26 / 255, 0.70) }
-        }
+        color: Theme.light ? Qt.rgba(244 / 255, 246 / 255, 252 / 255, 0.78) : Qt.rgba(20 / 255, 22 / 255, 28 / 255, 0.68)
         border.width: 1
-        border.color: Qt.rgba(255, 255, 255, 0.20)
+        border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(255, 255, 255, 0.16)
         clip: true
-
-        // Top specular hairline
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            anchors.margins: 3
-            height: 1.5
-            radius: lCard.radius
-            color: "#FFFFFF"
-            opacity: 0.55
-        }
     }
 }
