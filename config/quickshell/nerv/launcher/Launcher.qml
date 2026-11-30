@@ -7,28 +7,26 @@ import Quickshell.Wayland
 import qs
 import qs.components
 
-// Application launcher: Super tap or Super+Space. 860px centered panel, screen dims to 74% opacity.
-// Search pill with red caret, mode selection chips (Tab): apps / style / windows / calc.
-// With an empty query — "recent" section and all applications arranged in a 6-column grid, alphabet index on the right.
-// 'style' mode — color schemes, similar to Caelestia scheme picker: source (Nothing, wallpaper, or palette presets),
-// wallpaper tones and variants (tonal spot, etc.) or palette presets (Catppuccin, Rosé Pine, etc.),
-// and theme styles (Theme.styles, matching STYLE in settings). Circles represent color swatches, dot marks the active scheme,
-// and Enter applies the style without closing the launcher. Palette searches match group names (e.g., "catppuccin").
-// Entrance animation matches Charms and Clip: 24px slide-up and fade. Icons are rendered with dot-matrix stylization inside circular discs; selected item has a white circle indicator.
+// NERV Tactical Launcher (Super+Space):
+// Opens as a minimalist collapsed tactical search bar (glass-style progressive disclosure).
+// Expands smoothly when typing a query, evaluating math/commands, or switching/activating tabs (Tab or click).
 PanelWindow {
     id: root
 
     property int mode: 0
     property int sel: 0
+    property bool showTabs: false
     readonly property var modes: ["apps", "style", "windows", "calc"]
     readonly property string query: input.text
     property var uses: ({}) // App ID -> launch frequency count
 
-    // Theme icon or path from .desktop; if unavailable, falls back to generic app icon rather than an empty circle
+    // Progressive disclosure: collapsed searchbar on initial open; expands on query, calc, or tab browsing
+    readonly property bool hasContent: showTabs || mode !== 0 || query.trim().length > 0
+
+    // Theme icon or path from .desktop; if unavailable, falls back to generic app icon
     function icon(name) { return Quickshell.iconPath(name || "application-x-executable", "application-x-executable"); }
 
-    // On startup, DesktopEntries emits events for entries individually (~160 valuesChanged events):
-    // re-evaluating the grid binding on each would cause multi-second freezes. Debounced until the list settles.
+    // Debounced DesktopEntries population to avoid multi-second startup stalls
     property var apps: []
     Timer {
         id: appsT
@@ -43,24 +41,21 @@ PanelWindow {
         target: DesktopEntries.applications
         function onValuesChanged() { appsT.restart(); }
     }
-    // Window list — only populated while 'windows' mode is active to prevent every title change from rebuilding the list
+
+    // Window list — only populated while 'windows' mode is active
     readonly property var wins: !visible || mode !== 2 ? [] : Hyprland.toplevels.values.map(t => {
         const cls = t.lastIpcObject?.class ?? "";
         return { name: t.title, src: icon(DesktopEntries.heuristicLookup(cls)?.icon), extra: cls.toLowerCase(),
                  run: () => { focusT.addr = t.address; focusT.restart(); } };
     })
-    // While the launcher holds exclusive keyboard focus (WlrKeyboardFocus.Exclusive), Hyprland switches workspace
-    // but defers window focus — once keyboard focus is released, it would snap back to the previous window and workspace.
-    // Therefore, window focus is dispatched after releasing keyboard focus (applied on the subsequent frame).
-    // Technical detail: 100ms timer provides sufficient frame headroom; alternatively handled via onVisibleChanged post-fade.
     Timer {
         id: focusT
         property string addr
         interval: 100
-        onTriggered: Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${addr}" })`) // Quickshell provides address without 0x prefix
+        onTriggered: Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${addr}" })`)
     }
 
-    // Subsequence matching: prefix and contiguous matches score higher. 'hl' contains indices of matching characters.
+    // Subsequence matching: prefix and contiguous matches score higher
     function match(s, q) {
         if (!q) return { score: 1, hl: [] };
         const l = s.toLowerCase(), hl = [], at = l.indexOf(q);
@@ -83,8 +78,9 @@ PanelWindow {
         return out.sort((a, b) => b.score - a.score || (uses[b.id] ?? 0) - (uses[a.id] ?? 0));
     }
 
-    // Blocks layout: { head, sub, items }; each cell is assigned row/col coordinates for arrow navigation.
+    // Blocks layout: { head, sub, items }; each cell is assigned row/col coordinates for arrow navigation
     readonly property var blocks: {
+        if (!hasContent) return [];
         const q = query.trim().toLowerCase();
         let b;
         if (mode === 1) b = Theme.styles.map(x => ({ head: x.head, items: filter(x.items.map(it => Object.assign({ extra: "", keep: true }, it)), q) })).filter(x => x.items.length);
@@ -156,9 +152,10 @@ PanelWindow {
     Behavior on t { NumberAnimation { duration: Theme.t; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
 
     function open() {
-        focusT.stop(); // Prevent lingering focus timer from a previous open from stealing focus from the launcher
+        focusT.stop();
         input.text = "";
         mode = 0;
+        showTabs = false;
         sel = 0;
         flick.contentY = 0;
         shown = true;
@@ -169,11 +166,13 @@ PanelWindow {
     function move(dr, dc) {
         if (!flat.length) return;
         if (dc) return sel = (sel + dc + flat.length) % flat.length;
-        const c = cur, row = flat.filter(x => x.row === c.row + dr);
+        const c = cur;
+        if (!c) return;
+        const row = flat.filter(x => x.row === c.row + dr);
         if (row.length) sel = row.reduce((a, x) => Math.abs(x.col - c.col) < Math.abs(a.col - c.col) ? x : a).k;
     }
     function launch(inKitty) {
-        if (!shown) return; // Ignores extra clicks during Theme.t fade-out (e.g., double-clicks triggering a second window launch)
+        if (!shown) return;
         if (mode === 3 || (mode === 0 && calcOut && (!cur || cur.isCalc))) {
             if (calcOut) Quickshell.execDetached(["wl-copy", calcOut]);
             return close();
@@ -233,7 +232,6 @@ PanelWindow {
         }
     }
     onModeChanged: { sel = 0; flick.contentY = 0; if (mode === 3) queryChanged(); }
-    // Clamp selection index if list shrinks without a query change (e.g., a window closes in 'windows' mode)
     onFlatChanged: sel = Math.max(0, Math.min(sel, flat.length - 1))
 
     onVisibleChanged: if (visible) input.forceActiveFocus()
@@ -246,10 +244,12 @@ PanelWindow {
     WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "glyph-launcher"
 
+    // Lighter dim when collapsed, deeper tactical focus scrim when expanded
     Rectangle {
         anchors.fill: parent
-        color: Theme.scrim
-        opacity: root.t
+        color: "#000000"
+        opacity: (root.hasContent ? 0.58 : 0.28) * root.t
+        Behavior on opacity { NumberAnimation { duration: 180 } }
         MouseArea { anchors.fill: parent; onClicked: root.close() }
     }
 
@@ -259,13 +259,17 @@ PanelWindow {
         Rectangle {
             id: panel
             x: (stage.width - width) / 2
-            y: 120 + 20 * (1 - root.t)
-            width: 880
-            height: Math.min(stage.height - 240, 40 + 32 + 66 + 20 + body.height + 34)
+            y: (root.hasContent ? 120 : Math.round(stage.height * 0.20)) + 20 * (1 - root.t)
+            width: root.hasContent ? 880 : 720
+            height: root.hasContent ? Math.min(stage.height - 240, 28 + 16 + 56 + 16 + body.height + 44) : (28 + 16 + 56 + 16)
             opacity: root.t
             radius: 0
             color: Theme.s1
             border { width: 2; color: Theme.accent }
+            clip: false
+            Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+            Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
+            Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.glide } }
             MouseArea { anchors.fill: parent }
 
             // Tactical 4-Corner Reticles on Launcher Window
@@ -284,7 +288,7 @@ PanelWindow {
                 x: 2
                 y: 2
                 width: parent.width - 4
-                height: 28
+                height: 26
                 color: Theme.s2
                 border { width: 1; color: Theme.line }
 
@@ -295,7 +299,7 @@ PanelWindow {
                     Text {
                         text: "[ RESTRICTED // NERV INTERNAL DISPATCH // MAGI-01 ]"
                         font.family: Theme.mono
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         font.bold: true
                         font.letterSpacing: 1.5
                         color: Theme.hazard
@@ -307,10 +311,10 @@ PanelWindow {
             // Search input: rectangular container with tactical prompt and block caret
             Rectangle {
                 id: search
-                x: 34
-                y: banner.height + 20
-                width: parent.width - 68
-                height: 56
+                x: 24
+                y: banner.height + 16
+                width: parent.width - 48
+                height: 54
                 radius: 0
                 color: Theme.s2
                 border { width: 1; color: Theme.accent }
@@ -351,10 +355,28 @@ PanelWindow {
                     }
                     Keys.onPressed: e => {
                         const shift = e.modifiers & Qt.ShiftModifier;
-                        if (e.key === Qt.Key_Escape) root.close();
+                        if (e.key === Qt.Key_Escape) {
+                            if (root.showTabs || root.mode !== 0 || input.text) {
+                                root.showTabs = false;
+                                root.mode = 0;
+                                input.text = "";
+                            } else {
+                                root.close();
+                            }
+                        }
                         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) root.launch(shift);
-                        else if (e.key === Qt.Key_Tab) root.mode = (root.mode + 1) % 4;
-                        else if (e.key === Qt.Key_Backtab) root.mode = (root.mode + 3) % 4;
+                        else if (e.key === Qt.Key_Tab) {
+                            if (!root.showTabs && root.mode === 0) {
+                                root.showTabs = true;
+                            } else {
+                                root.showTabs = true;
+                                root.mode = (root.mode + 1) % 4;
+                            }
+                        }
+                        else if (e.key === Qt.Key_Backtab) {
+                            root.showTabs = true;
+                            root.mode = (root.mode + 3) % 4;
+                        }
                         else if (e.key === Qt.Key_Down) root.move(1, 0);
                         else if (e.key === Qt.Key_Up) root.move(-1, 0);
                         else if (e.key === Qt.Key_Right && (!input.text || input.cursorPosition === input.text.length) && root.flat.length) root.move(0, 1);
@@ -372,13 +394,26 @@ PanelWindow {
                         Rectangle {
                             required property string modelData
                             required property int index
-                            width: chip.width + 20
+                            readonly property bool activeChip: root.mode === index && (root.hasContent || index !== 0)
+                            width: chip.width + 18
                             height: chip.height + 12
                             radius: 0
-                            color: root.mode === index ? Theme.accent : Theme.s1
-                            border { width: 1; color: root.mode === index ? Theme.hazard : Theme.line }
-                            Lb { id: chip; anchors.centerIn: parent; text: parent.modelData.toUpperCase(); px: 9; color: root.mode === parent.index ? "#000000" : Theme.chalk }
-                            TapHandler { onTapped: { root.mode = parent.index; input.forceActiveFocus(); } }
+                            color: activeChip ? Theme.accent : Theme.s1
+                            border { width: 1; color: activeChip ? Theme.hazard : Theme.line }
+                            Lb { id: chip; anchors.centerIn: parent; text: parent.modelData.toUpperCase(); px: 9; color: parent.activeChip ? "#000000" : Theme.chalk }
+                            TapHandler {
+                                onTapped: {
+                                    if (root.mode === parent.index && root.showTabs && !root.query.trim()) {
+                                        root.showTabs = false;
+                                        root.mode = 0;
+                                    } else {
+                                        root.showTabs = true;
+                                        root.mode = parent.index;
+                                    }
+                                    input.forceActiveFocus();
+                                }
+                            }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                         }
                     }
                 }
@@ -386,7 +421,8 @@ PanelWindow {
 
             Flickable {
                 id: flick
-                anchors { left: parent.left; right: parent.right; top: search.bottom; bottom: parent.bottom; topMargin: 20; leftMargin: 34; rightMargin: 34; bottomMargin: 34 }
+                visible: root.hasContent
+                anchors { left: parent.left; right: parent.right; top: search.bottom; bottom: footer.top; topMargin: 14; leftMargin: 24; rightMargin: 24; bottomMargin: 12 }
                 contentHeight: body.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -402,14 +438,13 @@ PanelWindow {
                     // Calculator mode & Live omni-search calculation
                     Column {
                         visible: root.mode === 3 || (root.mode === 0 && !!root.calcOut && !root.calcOut.startsWith("error") && !root.calcOut.includes("failed"))
-                        topPadding: 10
+                        topPadding: 8
                         spacing: root.mode === 3 ? 10 : 4
                         Lb { text: root.calcOut ? (root.mode === 3 ? "↵ copy" : "↵ copy calculation") : "qalc" }
                         Num { width: body.width; elide: Text.ElideRight; text: root.calcOut || "—"; font.pixelSize: root.mode === 3 ? 96 : 48 }
                     }
 
-                    // Indexed model rather than array binding: query changes, app launches, or recent list updates
-                    // reuse existing ~160 cell instances, icons, and layers rather than reallocating them
+                    // Indexed model: reuses cell instances cleanly across filter updates
                     Repeater {
                         id: blockRep
                         model: root.blocks.length
@@ -420,19 +455,18 @@ PanelWindow {
                             readonly property var modelData: root.blocks[index] ?? ({ head: "", items: [] })
                             readonly property Item g: grid
                             width: body.width
-                            topPadding: index ? 30 : 10 // +20px top flick margin: scrolled content cuts off cleanly below search pill
+                            topPadding: index ? 26 : 8
 
                             Row {
                                 spacing: 14
-                                bottomPadding: 18
-                                // Doto font letter range indicator: visible letters currently in view
-                                Num { visible: !!block.modelData.all; anchors.baseline: blab.baseline; text: root.range; font.pixelSize: 34 }
+                                bottomPadding: 14
+                                Num { visible: !!block.modelData.all; anchors.baseline: blab.baseline; text: root.range; font.pixelSize: 30 }
                                 Lb { id: blab; text: block.modelData.head + (block.modelData.sub ? ` · ${block.modelData.sub}` : "") }
                             }
                             Grid {
                                 id: grid
                                 columns: 6
-                                rowSpacing: 22
+                                rowSpacing: 20
                                 Repeater {
                                     model: block.modelData.items.length
                                     Cell { items: block.modelData.items; gy: block.y + grid.y }
@@ -443,10 +477,10 @@ PanelWindow {
                 }
             }
 
-            // Alphabet index on right: letters visible in view are highlighted white, click scrolls to first match
+            // Alphabet index on right when browsing full APPS grid
             Column {
-                visible: root.mode === 0 && !root.query && !!root.allGrid
-                anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 130 }
+                visible: root.hasContent && root.mode === 0 && !root.query.trim() && !!root.allGrid
+                anchors { right: parent.right; rightMargin: 8; top: search.bottom; topMargin: 20 }
                 spacing: 3
                 Repeater {
                     model: [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
@@ -462,8 +496,10 @@ PanelWindow {
                 }
             }
 
-            // Bottom tactical status footer
+            // Bottom tactical status footer (shown when expanded)
             Rectangle {
+                id: footer
+                visible: root.hasContent
                 anchors.left: parent.left
                 anchors.leftMargin: 2
                 anchors.right: parent.right
@@ -491,7 +527,7 @@ PanelWindow {
                         color: Theme.grey
                     }
                     Text {
-                        text: "[ ESC: ABORT ]"
+                        text: "[ ESC: COLLAPSE / ABORT ]"
                         font.family: Theme.mono
                         font.pixelSize: 9
                         font.bold: true
@@ -507,7 +543,7 @@ PanelWindow {
     readonly property Item allGrid: { const i = blocks.findIndex(b => b.all); return blockRep.count > i && i >= 0 ? blockRep.itemAt(i)?.g ?? null : null; }
     readonly property string range: {
         if (!allGrid || !allItems.length) return "";
-        const top = allGrid.mapToItem(body, 0, 0).y, rh = 88 + 10 + 20 + 22; // Circle height, spacing, label, row gap
+        const top = allGrid.mapToItem(body, 0, 0).y, rh = 88 + 10 + 20 + 20;
         const r0 = Math.max(0, Math.floor((flick.contentY - top) / rh)), r1 = Math.floor((flick.contentY + flick.height - top) / rh);
         const seen = allItems.slice(r0 * 6, (r1 + 1) * 6).map(a => a.name[0].toUpperCase());
         return seen.length ? seen[0] === seen[seen.length - 1] ? seen[0] : `${seen[0]}–${seen[seen.length - 1]}` : "";
@@ -516,25 +552,22 @@ PanelWindow {
         const i = allItems.findIndex(a => a.name[0].toUpperCase() >= l);
         if (i < 0) return;
         sel = allItems[i].k;
-        flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), allGrid.mapToItem(body, 0, 0).y + Math.floor(i / 6) * (88 + 10 + 20 + 22));
+        flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), allGrid.mapToItem(body, 0, 0).y + Math.floor(i / 6) * (88 + 10 + 20 + 20));
     }
 
-    // Application cell: 88px circle with glyph or dot-matrix icon; label highlights matching letters in white
+    // Application cell: 88px tactical tile with corner reticles and crimson-tinted icon
     component Cell: Column {
         id: cell
         required property int index
         property var items: []
         readonly property var modelData: items[index] ?? ({ name: "", hl: [] })
         readonly property bool on: root.sel === modelData.k
-        // Quickshell recreates the layer-shell window on each open, and Image loads textures even when hidden:
-        // 160 active icons cost ~60ms of initial frame time. Off-screen cells (beyond one row buffer) are kept lightweight
-        // without an image while preserving layout height.
-        property real gy // Grid Y offset within body container
+        property real gy
         readonly property bool near: gy + y < flick.contentY + flick.height + 140 && gy + y + height > flick.contentY - 140
         width: body.width / 6
         height: 88 + spacing + label.implicitHeight
         spacing: 10
-        onOnChanged: if (on) flick.ensure(mapToItem(body, 0, 0).y - 8, height + 8) // 8px swatch ring buffer above disc
+        onOnChanged: if (on) flick.ensure(mapToItem(body, 0, 0).y - 8, height + 8)
 
         Rectangle {
             id: disc
@@ -556,7 +589,6 @@ PanelWindow {
             Rectangle { visible: cell.on; anchors.right: parent.right; anchors.rightMargin: 2; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; width: 6; height: 1; color: Theme.hazard }
             Rectangle { visible: cell.on; anchors.right: parent.right; anchors.rightMargin: 2; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; width: 1; height: 6; color: Theme.hazard }
 
-            // Swatch highlight rectangle around selected item
             Rectangle { visible: cell.on && !!cell.modelData.fill; anchors.centerIn: parent; width: 100; height: 100; radius: 0; color: "transparent"; border { width: 2; color: Theme.accent } }
             Rectangle { id: inner; visible: !!cell.modelData.dot; anchors.centerIn: parent; width: 40; height: 40; radius: 0; color: cell.modelData.dot ?? "transparent" }
             Rectangle { visible: !!cell.modelData.now; anchors.centerIn: parent; width: 14; height: 14; radius: 0; color: Theme.on(inner.visible ? inner.color : disc.color) }
